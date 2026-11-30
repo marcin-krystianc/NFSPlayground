@@ -52,12 +52,12 @@ jobs:
       # since it is part of the artifact name.
       #
       # The candidate fixes in patches/ belong to the configuration each one
-      # concerns, so krb5i and v3 name theirs; every other cfg tests the tree
+      # concerns, so krb5i names its own; every other cfg tests the tree
       # with KERNEL_PATCHES only. "patches" applies on every ref.
-      # "nfsd_testing_patches" applies on nfsd-testing only. No cfg uses it
-      # now: nfsd-acl-accept-empty-access-acl.patch is in nfsd-testing as
-      # f698e3281e38.
       matrix:
+        # master lacks the krb5i reply-page fix that nfsd-testing and
+        # nfsd-next carry. Its krb5i leg needs
+        # svc-send-account-reply-pages.patch.
         # linux_ref: [master, nfsd-testing, nfsd-next]
         linux_ref: [nfsd-testing]
         cfg:
@@ -78,7 +78,7 @@ jobs:
           - name: krb5i
             vers: '4.2'
             sec: krb5i
-            patches: svc-send-account-reply-pages.patch sunrpc-resend-after-rejected-reply.patch
+            patches: sunrpc-resend-after-rejected-reply.patch
           - name: krb5p
             vers: '4.2'
             sec: krb5p
@@ -93,8 +93,8 @@ jobs:
           nfs_opts: ${{ matrix.cfg.opts }}
           nfs_sec: ${{ matrix.cfg.sec }}
           nfs_delegations: ${{ matrix.cfg.delegations || 'on' }}
-          patches: ${{ env.KERNEL_PATCHES }} ${{ matrix.cfg.patches }} ${{ matrix.linux_ref == 'nfsd-testing' && matrix.cfg.nfsd_testing_patches || '' }}
+          patches: ${{ env.KERNEL_PATCHES }} ${{ matrix.cfg.patches }}
           xfstests_patches: ${{ env.XFSTESTS_PATCHES }}
-          check_args: ${{ matrix.cfg.check_args || '-g quick' }}
-          trace_events: ${{ env.TRACE_EVENTS }} ${{ matrix.cfg.trace_events }}
+          check_args: '-g quick'
+          trace_events: ${{ env.TRACE_EVENTS }}
           artifact: xfstests-uml-results-${{ matrix.linux_ref }}-${{ matrix.cfg.name }}

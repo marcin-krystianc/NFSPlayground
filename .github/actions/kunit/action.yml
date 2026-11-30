@@ -23,10 +23,6 @@ inputs:
   coverage:
     description: "'true' to build with gcov and collect coverage."
     default: 'false'
-  filter_glob:
-    default: '*'
-  extra_args:
-    default: ''
   artifact:
     description: 'Name of the uploaded results artifact.'
     required: true
@@ -69,14 +65,11 @@ runs:
       env:
         COVERAGE: ${{ inputs.coverage == 'true' && '1' || '0' }}
         KCONFIG_ADD: ${{ inputs.kconfig_add }}
-        FILTER_GLOB: ${{ inputs.filter_glob }}
-        EXTRA_ARGS: ${{ inputs.extra_args }}
       run: |
         set -o pipefail
         args=(--json="${GITHUB_WORKSPACE}/kunit-results.json")
         [ -z "$KCONFIG_ADD" ] || args+=(--kconfig_add "$KCONFIG_ADD")
-        bash scripts/kunit/run-nfs-kunit.sh "${args[@]}" "$FILTER_GLOB" \
-          $EXTRA_ARGS 2>&1 | tee kunit.log
+        bash scripts/kunit/run-nfs-kunit.sh "${args[@]}" 2>&1 | tee kunit.log
 
     - name: Summarise
       if: always()
