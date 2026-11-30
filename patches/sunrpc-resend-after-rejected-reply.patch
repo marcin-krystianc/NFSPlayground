@@ -10,8 +10,7 @@ is in flight. With krb5i the client computes the RPCSEC_GSS integrity
 checksum over the live pages, so some WRITEs reach the server with a
 checksum that does not match the data.
 
-The client is expected to send the request again. For some of these
-WRITEs it does not.
+The client is expected to send the request again. It does not.
 
 [CAUSE]
 When rpc_decode_header() gets a reply it treats as possibly garbled,
@@ -36,9 +35,6 @@ call_decode() cleared rq_reply_bytes_recvd itself. That commit moved
 the clearing into rpc_xdr_encode(), which this path does not reach
 because rpc_task_need_encode() returns false. Since then the rejected
 reply is neither cleared nor replaced.
-
-In the WRITEs that recovered, xprt_disconnect_done came before the
-retry, and the request was sent again.
 
 [FIX]
 I have considered the following ideas to solve the problem:
