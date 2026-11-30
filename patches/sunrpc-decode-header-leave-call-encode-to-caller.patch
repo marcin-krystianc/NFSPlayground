@@ -15,7 +15,9 @@ rpc_decode_header() have had no effect.
 
 No functional change.
 
+Signed-off-by: Marcin Krystianc <marcin.krystianc@gmail.com>
 ---
+diff --git a/net/sunrpc/clnt.c b/net/sunrpc/clnt.c
 --- a/net/sunrpc/clnt.c
 +++ b/net/sunrpc/clnt.c
 @@ -2838,7 +2838,6 @@ out_garbage:
