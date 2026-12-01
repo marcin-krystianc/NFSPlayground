@@ -44,13 +44,7 @@ Before sending:
 - Two `rpc_call_rpcerror tk_status=-5` per iteration on client `@00000002`,
   with and without the patch. Not identified.
 
-### 3. NFSv3 SETACL rejects an empty access ACL
-
-`patches/nfsd-acl-accept-empty-access-acl.patch`. Analysis and open points in
-`docs/nfsd-v3-acl-setacl-regression.md`. Before sending: add
-`Signed-off-by`. The NFS_ACLv2 half is untested.
-
-### 4. xfstests: `_compare_range` leaves readers running (generic/118)
+### 3. xfstests: `_compare_range` leaves readers running (generic/118)
 
 `patches/xfstests/0001-common-reflink-reap-_compare_range-readers.patch`,
 applied in CI. Fixes the `test-118: Directory not empty` cleanup failure.
@@ -58,7 +52,7 @@ Before sending: add `Signed-off-by`.
 
 ## Issues found, no patch
 
-### 5. read() returns EBUSY on NFS
+### 4. read() returns EBUSY on NFS
 
 `docs/nfs-read-ebusy.md`. `nfs_file_read()` propagates an
 `invalidate_inode_pages2()` failure that `nfs_file_write()` ignores.
@@ -68,7 +62,7 @@ Triggered by `cce0be6eb497`. Precedent: `874f946376de`.
 - Move the instrumentation from the VM (`~/gssdbg/ebusy-probes.diff`) into
   the repo.
 
-### 6. nfs/001 under krb5i and krb5p
+### 5. nfs/001 under krb5i and krb5p
 
 Setting a large NFSv4 ACL fails with `EINVAL`, per
 `docs/krb5i-reply-page-reuse.md`. Not investigated. CI skips it
@@ -86,19 +80,19 @@ Reasons for both are in `scripts/xfstests-exclude`.
 
 ## CI and harness
 
-### 7. generic/095 and item 5
+### 6. generic/095 and item 4
 
-In `-g quick` and not excluded, so any NFSv4.2 leg can flake on item 5.
-Leave it, or exclude it with a link once item 5 is reported.
+In `-g quick` and not excluded, so any NFSv4.2 leg can flake on item 4.
+Leave it, or exclude it with a link once item 4 is reported.
 
-### 8. generic/761 on the coverage krb5i leg
+### 7. generic/761 on the coverage krb5i leg
 
 `xfstests-uml.yml`'s krb5i leg carries item 2's patch. `coverage.yml`'s
 `COVERAGE_PATCHES` does not, so its krb5i leg will usually fail 761. Options:
 add the patch to `COVERAGE_PATCHES`, or add a krb5i exclude file. Excluding
 also drops the read-back EIO case that item 1 fixes.
 
-### 9. lcov `--ignore-errors negative` is unproven
+### 8. lcov `--ignore-errors negative` is unproven
 
 `scripts/00-run-xfstests-in-uml.sh:251` and
 `scripts/kunit/run-nfs-kunit.sh:372` pass it after `lcov` once aborted on a

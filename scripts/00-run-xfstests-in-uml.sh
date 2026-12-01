@@ -1,8 +1,7 @@
 #!/bin/bash
 # Run upstream xfstests against NFS inside a User Mode Linux kernel built from
 # ./linux. The NFS client and knfsd under test are that tree's, so any kernel
-# ref fetch-sources.sh can check out is testable, unlike
-# 00-run-xfstests-on-gh-ci.sh, which is stuck with the host's kernel.
+# ref fetch-sources.sh can check out is testable.
 #
 # The guest's root filesystem is the host's own, over hostfs, so xfstests,
 # xfsprogs and nfs-utils are whatever the host has installed and nothing is
@@ -57,9 +56,8 @@ TRACE_BUFFER_KB="${TRACE_BUFFER_KB:-65536}"
 COVERAGE="${COVERAGE:-0}"
 COVERAGE_DIR="${COVERAGE_DIR:-${REPO_ROOT}/coverage/xfstests-uml}"
 
-# Same default as 00-run-xfstests-on-gh-ci.sh.
 DEFAULT_CHECK_ARGS=(-g attr -g acl -g dir)
-# Shared with 00-run-xfstests-on-gh-ci.sh; see the file for the rules.
+# See the file for the rules.
 EXCLUDE_FILE="${EXCLUDE_FILE:-${REPO_ROOT}/scripts/xfstests-exclude}"
 # A second exclude file, for tests that fail in one configuration only (for
 # example scripts/xfstests-exclude-krb5p). Same format and the same rules.

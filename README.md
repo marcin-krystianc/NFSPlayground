@@ -56,9 +56,8 @@ without VAST hardware, and how it behaves under failure.
 ## Fixes these tests found
 
 knfsd bugs first seen here as xfstests failures, and where the fix landed.
-The first two fixes are in Chuck Lever's `nfsd-testing` branch and have not
-reached mainline yet, so `coverage.yml` still applies both to the tree it
-builds.
+All three fixes are in Chuck Lever's `nfsd-testing` and `nfsd-next`
+branches and have not reached mainline yet.
 
 - **RPCSEC_GSS privacy left the decode stream stale.** After `gss_unwrap()`
   shortens the head iovec by the GSS token header and the confounder,
@@ -97,8 +96,7 @@ builds.
   `NA_ACL` with zero entries. The Linux NFSv3 client sends that request
   when it creates a directory under a default ACL whose inherited access
   ACL is equivalent to the mode, so `mkdir` fails with `EINVAL`. Found with
-  `generic/319` and `generic/697` on the `v3` leg; the analysis is in
-  [docs/nfsd-v3-acl-setacl-regression.md](docs/nfsd-v3-acl-setacl-regression.md).
+  `generic/319` and `generic/697` on the `v3` leg.
   Fix: [series 1220861](https://patchwork.kernel.org/series/1220861/).
 
 Bugs found here that are still unfixed are tracked in [TODO.md](TODO.md).
@@ -107,36 +105,28 @@ Bugs found here that are still unfixed are tracked in [TODO.md](TODO.md).
 
 - [TODO.md](TODO.md) — the patches waiting to be sent, the bugs found so far,
   and the harness decisions each one leaves open.
-- [docs/krb5i-reply-page-reuse.md](docs/krb5i-reply-page-reuse.md) — NFS reads
-  over `sec=krb5i` failing with `EIO`, a knfsd reply-page accounting bug.
-  Patch in `patches/`.
-- [docs/nfsd-v3-acl-setacl-regression.md](docs/nfsd-v3-acl-setacl-regression.md)
-  — `mkdir` over NFSv3 failing with `EINVAL` under a default ACL, a knfsd
-  regression in `nfsd-testing` from the NFS_ACL xdrgen series. It is why
-  generic/319 and generic/697 fail on the `v3` leg. Patch in `patches/`.
 - [docs/nfs-read-ebusy.md](docs/nfs-read-ebusy.md) — a buffered `read()` on
   NFS returning `EBUSY`, which is why generic/095 flakes. Client bug, no
   patch yet.
 - [docs/xfstests-vs-pynfs.md](docs/xfstests-vs-pynfs.md) — what each suite
   actually tests, and where they differ.
-- `patches/` — two kinds. A backport for the `v6.12.57` KUnit job: the UML
-  host-signal livelock fix needed for a full run. Plus candidate fixes:
-  - `coverage.yml` applies `svc-send-account-reply-pages.patch` and
-    `nfsd-acl-accept-empty-access-acl.patch` to every job, through
-    `COVERAGE_PATCHES`.
-  - In `xfstests-uml.yml`, the `krb5i` leg applies the reply-page fix and
+- `patches/` — two kinds. Two backports for the `v6.12.57` KUnit job,
+  listed in TODO.md. Plus candidate fixes:
+  - `xfstests-uml.yml` applies
+    `sunrpc-decode-header-leave-call-encode-to-caller.patch` to every leg,
+    through `KERNEL_PATCHES`. Its `krb5i` leg also applies
     `sunrpc-resend-after-rejected-reply.patch`, a client fix for
-    generic/761 under `sec=krb5i` (TODO.md item 6). The `v3` leg applies
-    `nfsd-acl-accept-empty-access-acl.patch`, the fix for the SETACL
-    regression above, on `nfsd-testing` only. `master` and `nfsd-next` lack
-    the xdrgen SETACL code it changes. The krb5i patches apply on all
-    three refs (`master`, `nfsd-testing`, `nfsd-next`).
+    generic/761 under `sec=krb5i` (TODO.md item 2).
+  - No workflow applies `svc-send-account-reply-pages.patch`.
+    `nfsd-testing` and `nfsd-next` carry the upstream reply-page fix
+    above. `master` does not.
+  - `coverage.yml` applies no kernel patch.
 - `patches/xfstests/` — fixes to the xfstests submodule, applied on every
   leg of `xfstests-uml.yml` and `coverage.yml` through `XFSTESTS_PATCHES`.
   `0001-common-reflink-reap-_compare_range-readers.patch` fixes a race that
   made generic/118 fail over NFS with `Directory not empty`.
-- `scripts/` — xfstests runners (GitHub CI, a VM plus Docker servers, a
-  container) and `fetch-sources.sh`.
+- `scripts/` — xfstests runners (UML, a VM plus Docker servers) and
+  `fetch-sources.sh`.
 
 ## Layout
 

@@ -26,11 +26,6 @@ inputs:
   nfs_delegations:
     description: "'on' or 'off', for nfsd's delegation setting."
     default: 'on'
-  exclude_file:
-    description: >-
-      A second xfstests exclude file for this configuration only, on top of
-      scripts/xfstests-exclude. Empty for none.
-    default: ''
   patches:
     description: >-
       Space-separated files in patches/ to apply to the kernel, in order.
@@ -172,10 +167,8 @@ runs:
         NFS_DELEGATIONS: ${{ inputs.nfs_delegations == 'on' && '1' || '0' }}
         COVERAGE: ${{ inputs.coverage == 'true' && '1' || '0' }}
         TRACE_EVENTS: ${{ inputs.trace_events }}
-        EXCLUDE_EXTRA: ${{ inputs.exclude_file }}
       run: |
         set -o pipefail
-        [ -z "$EXCLUDE_EXTRA" ] || export EXCLUDE_FILE_EXTRA="${GITHUB_WORKSPACE}/${EXCLUDE_EXTRA}"
         bash scripts/00-run-xfstests-in-uml.sh $CHECK_ARGS 2>&1 | tee xfstests.log
 
     - name: Summarise

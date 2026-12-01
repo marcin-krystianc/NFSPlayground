@@ -24,8 +24,8 @@ env:
   DEFAULT_LINUX_REF: nfsd-testing
   # Applied to every job here and to the merge job's render tree, never to
   # one configuration only (A patch shifts line numbers in the files it touches)
-  COVERAGE_PATCHES: >-
-    svc-send-account-reply-pages.patch
+  # Empty: nfsd-testing carries the fixes this list used to hold.
+  COVERAGE_PATCHES: ''
   # The same list as xfstests-uml.yml's XFSTESTS_PATCHES. Kept separate,
   # like the matrices, so changing one workflow does not change the other.
   XFSTESTS_PATCHES: >-
@@ -112,7 +112,6 @@ jobs:
           nfs_opts: ${{ matrix.opts }}
           nfs_sec: ${{ matrix.sec }}
           nfs_delegations: ${{ matrix.delegations || 'on' }}
-          exclude_file: ${{ matrix.exclude_file }}
           patches: ${{ env.COVERAGE_PATCHES }}
           xfstests_patches: ${{ env.XFSTESTS_PATCHES }}
           coverage: 'true'
