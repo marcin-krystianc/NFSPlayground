@@ -82,6 +82,12 @@ jobs:
           - name: krb5p
             vers: '4.2'
             sec: krb5p
+          # Repeats the read() EBUSY flake (docs/nfs-read-ebusy.md). -i, not
+          # -I, so all 300 iterations run and the failure count is reported.
+          - name: generic-095-x300
+            vers: '4.2'
+            delegations: 'off'
+            check_args: '-i 300 generic/095'
 
     steps:
       - uses: actions/checkout@v4
@@ -95,6 +101,6 @@ jobs:
           nfs_delegations: ${{ matrix.cfg.delegations || 'on' }}
           patches: ${{ env.KERNEL_PATCHES }} ${{ matrix.cfg.patches }}
           xfstests_patches: ${{ env.XFSTESTS_PATCHES }}
-          check_args: '-g quick'
+          check_args: ${{ matrix.cfg.check_args || '-g quick' }}
           trace_events: ${{ env.TRACE_EVENTS }}
           artifact: xfstests-uml-results-${{ matrix.linux_ref }}-${{ matrix.cfg.name }}
