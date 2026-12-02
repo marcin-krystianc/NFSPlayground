@@ -27,23 +27,6 @@ Before sending:
   (`fs/nfsd/nfs3proc.c:628`). Cite a surviving error path instead: READLINK
   (`:193`) or READDIRPLUS `goto out` (`:670`).
 
-### 2. krb5i WRITE not resent after a bad MIC (generic/761)
-
-`patches/sunrpc-resend-after-rejected-reply.patch`; the mechanism is in the
-patch description. Under krb5i, generic/761 fails with `io thread failed`
-when the server rejects a WRITE with `AUTH_BADCRED` and the client re-decodes
-the stored reply instead of resending. On nfsd-testing it failed 20 of 20
-(CI run 44287876751). With the patch, 20 of 20 passed on the VM and in CI
-run 44308912009.
-
-Before sending:
-
-- No `Fixes:` tag. Find the commit that made `rpc_task_need_encode()` skip
-  already-sent `RPC_TASK_NO_RETRANS_TIMEOUT` tasks.
-- Review the `call_status()` transport-error path, listed in the patch.
-- Two `rpc_call_rpcerror tk_status=-5` per iteration on client `@00000002`,
-  with and without the patch. Not identified.
-
 ### 3. xfstests: `_compare_range` leaves readers running (generic/118)
 
 `patches/xfstests/0001-common-reflink-reap-_compare_range-readers.patch`,
@@ -84,26 +67,3 @@ Reasons for both are in `scripts/xfstests-exclude`.
 
 In `-g quick` and not excluded, so any NFSv4.2 leg can flake on item 4.
 Leave it, or exclude it with a link once item 4 is reported.
-
-### 7. generic/761 on the coverage krb5i leg
-
-`xfstests-uml.yml`'s krb5i leg carries item 2's patch. `coverage.yml`'s
-`COVERAGE_PATCHES` does not, so its krb5i leg will usually fail 761. Options:
-add the patch to `COVERAGE_PATCHES`, or add a krb5i exclude file. Excluding
-also drops the read-back EIO case that item 1 fixes.
-
-### 8. lcov `--ignore-errors negative` is unproven
-
-`scripts/00-run-xfstests-in-uml.sh:251` and
-`scripts/kunit/run-nfs-kunit.sh:372` pass it after `lcov` once aborted on a
-negative count and left a 0-byte tracefile. Not recurred since. Confirm that a
-leg hitting it still uploads a tracefile.
-
-## Backports carried, not for upstream
-
-Used only by the `kunit-v6-12-57-patched` job in `kunit.yml`.
-
-- `patches/um-thread-info-in-task-v6.12.57.patch`: `2f681ba4b352`, for the
-  host-signal livelock in `docs/kunit-nfs-reference.md`.
-- `patches/overflow-kunit-define-flex-v6.12.57.patch`: `04e403e6627d`, fixes
-  `DEFINE_FLEX_test` under GCC 15.
