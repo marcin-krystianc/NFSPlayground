@@ -35,7 +35,7 @@
    "check_args": "generic/444",
    "name": "v3",
    "vers": "3",
-   "exclude": "xfstests-exclude-v3"
+   "exclude_file": "xfstests-exclude-v3"
   },
   {
    "patches": "sunrpc-decode-header-leave-call-encode-to-caller.patch",

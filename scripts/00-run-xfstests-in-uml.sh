@@ -60,7 +60,7 @@ DEFAULT_CHECK_ARGS=(-g attr -g acl -g dir)
 # See the file for the rules.
 EXCLUDE_FILE="${EXCLUDE_FILE:-${REPO_ROOT}/scripts/xfstests-exclude}"
 # A second exclude file, for tests that fail in one configuration only (for
-# example scripts/xfstests-exclude-krb5p). Same format and the same rules.
+# example scripts/xfstests-exclude-v3). Same format and the same rules.
 EXCLUDE_FILE_EXTRA="${EXCLUDE_FILE_EXTRA:-}"
 
 # Everything the guest needs, built in. UML loads no modules here: the guest
