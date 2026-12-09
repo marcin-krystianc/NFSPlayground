@@ -1,6 +1,6 @@
 # TODO
 
-Open work, with a pointer to the evidence for each item. Updated 2026-11-20.
+Open work, with a pointer to the evidence for each item. Updated 2026-12-09.
 
 ## Patches to send upstream
 
@@ -31,6 +31,19 @@ Before sending:
 
 `patches/xfstests/0001-common-reflink-reap-_compare_range-readers.patch`,
 applied in CI. Fixes the `test-118: Directory not empty` cleanup failure.
+Before sending: add `Signed-off-by`.
+
+### 3a. xfstests: generic/313 compares whole seconds
+
+`patches/xfstests/0002-src-t_truncate_cmtime-compare-full-timestamps.patch`,
+applied in CI. generic/313 failed 1 in 100 and 1 in 300 local iterations
+(UML, NFSv4.2, delegations on) with `ctime not updated after ftruncate`.
+The coarse clock can advance less than the test's `sleep(1)`. When the
+first stamp falls within a tick after a second boundary, both stamps are
+in the same second. The commit message has the measurements. Not shown:
+that the CI failures (krb5i, delegations-on, delegations-off; kernel
+02b8b9287 in run 48260384531) have the same cause, since those logs have
+no timestamps, and that the coarse clock lags this way outside UML.
 Before sending: add `Signed-off-by`.
 
 ## Issues found, no patch

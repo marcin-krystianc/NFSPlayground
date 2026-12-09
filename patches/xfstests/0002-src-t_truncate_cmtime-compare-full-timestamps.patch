@@ -1,0 +1,88 @@
+From: Marcin Krystianc <marcin.krystianc@gmail.com>
+Subject: [PATCH] src/t_truncate_cmtime: compare full timestamps
+
+t_truncate_cmtime takes a stat, sleeps one second, truncates, takes
+another stat, and fails if st_ctime or st_mtime is unchanged. Those are
+whole seconds. Timestamps can come from the coarse clock, which can
+advance less than the sleep: a stamp taken just after a second boundary
+and one taken after sleep(1) can then fall in the same second, and the
+test reports a timestamp that did change as not updated.
+
+generic/313 failed this way over NFSv4.2 with delegations on, in a User
+Mode Linux guest (CONFIG_HZ=100), 1 in 100 and 1 in 300 iterations:
+
+    ctime not updated after ftruncate
+    mtime not updated after ftruncate
+
+The stamps in the failing iterations, printed by an instrumented copy:
+
+    down: before 1796842549.004976121  after 1796842549.999760120
+    up:   before 1796846261.006891605  after 1796846261.996904277
+
+In the traced failure the NFS client set each stamp first and the
+server then stored the same value. From the code, the client stamps
+under its timestamp delegation through nfs_delegated_stamp(), from
+current_time(), which is coarse for NFS.
+
+A probe in the same guest that reads CLOCK_REALTIME_COARSE and
+CLOCK_MONOTONIC around sleep(1) saw the coarse clock advance 0.990 s
+while the monotonic clock advanced 1.0002 s or more, in 11 of 300
+iterations. No filesystem is involved there.
+
+Compare the full timespecs, and require the new stamp to be later than
+the old one. A timestamp that is not updated still fails. A timestamp
+that moves backward now fails too; the old check passed it when it
+crossed a second boundary.
+
+---
+ src/t_truncate_cmtime.c | 17 +++++++++++++----
+ 1 file changed, 13 insertions(+), 4 deletions(-)
+
+--- a/src/t_truncate_cmtime.c
++++ b/src/t_truncate_cmtime.c
+@@ -11,6 +11,15 @@
+ #include <stdlib.h>
+ #include <unistd.h>
+ 
++/*
++ * Compare whole timestamps, not st_ctime/st_mtime alone.  Timestamps can
++ * come from the coarse clock, which can advance a tick less than the
++ * sleep(1) between two stamps.  When the first stamp is within a tick after
++ * a second boundary, both then fall in the same second.
++ */
++#define TS_AFTER(a, b) ((a).tv_sec > (b).tv_sec || \
++			((a).tv_sec == (b).tv_sec && (a).tv_nsec > (b).tv_nsec))
++
+ #define TEST_MSG "this is a test string"
+ 
+ int do_test(const char *file, int is_ftrunc)
+@@ -64,12 +73,12 @@ int do_test(const char *file, int is_ftrunc)
+ 	}
+ 
+ 	/* Check whether timestamps got updated on [f]truncate(2) down */
+-	if (statbuf1.st_ctime == statbuf2.st_ctime) {
++	if (!TS_AFTER(statbuf2.st_ctim, statbuf1.st_ctim)) {
+ 		fprintf(stderr, "ctime not updated after %s\n",
+ 			is_ftrunc ? "ftruncate" : "truncate" " down");
+ 		ret++;
+ 	}
+-	if (statbuf1.st_mtime == statbuf2.st_mtime) {
++	if (!TS_AFTER(statbuf2.st_mtim, statbuf1.st_mtim)) {
+ 		fprintf(stderr, "mtime not updated after %s\n",
+ 			is_ftrunc ? "ftruncate" : "truncate" " down");
+ 		ret++;
+@@ -96,12 +105,12 @@ int do_test(const char *file, int is_ftrunc)
+ 		exit(EXIT_FAILURE);
+ 	}
+ 	/* Check whether timestamps got updated on [f]truncate(2) up */
+-	if (statbuf1.st_ctime == statbuf2.st_ctime) {
++	if (!TS_AFTER(statbuf1.st_ctim, statbuf2.st_ctim)) {
+ 		fprintf(stderr, "ctime not updated after %s\n",
+ 			is_ftrunc ? "ftruncate" : "truncate" " up");
+ 		ret++;
+ 	}
+-	if (statbuf1.st_mtime == statbuf2.st_mtime) {
++	if (!TS_AFTER(statbuf1.st_mtim, statbuf2.st_mtim)) {
+ 		fprintf(stderr, "mtime not updated after %s\n",
+ 			is_ftrunc ? "ftruncate" : "truncate" " up");
+ 		ret++;

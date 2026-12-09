@@ -125,6 +125,12 @@ Bugs found here that are still unfixed are tracked in [TODO.md](TODO.md).
   leg of `xfstests-uml.yml` and `coverage.yml` through `XFSTESTS_PATCHES`.
   `0001-common-reflink-reap-_compare_range-readers.patch` fixes a race that
   made generic/118 fail over NFS with `Directory not empty`.
+  `0002-src-t_truncate_cmtime-compare-full-timestamps.patch` makes
+  generic/313 compare full timestamps instead of whole seconds. The
+  intermittent "ctime not updated after ftruncate" failures reproduced
+  locally (NFSv4.2, delegations on) were caused by the whole-second
+  comparison. The CI failures (krb5i, delegations-on, delegations-off)
+  show the same message but no timestamps.
 - `scripts/` — xfstests runners (UML, a VM plus Docker servers) and
   `fetch-sources.sh`.
 

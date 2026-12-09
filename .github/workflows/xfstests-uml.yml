@@ -31,6 +31,7 @@ env:
   # not the kernel, so no configuration should run without it.
   XFSTESTS_PATCHES: >-
     0001-common-reflink-reap-_compare_range-readers.patch
+    0002-src-t_truncate_cmtime-compare-full-timestamps.patch
   # Applied to the kernel on every entry, before the entry's own patches.
   # A cleanup with no functional change, carried so every configuration
   # exercises it.

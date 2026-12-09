@@ -30,6 +30,7 @@ env:
   # like the matrices, so changing one workflow does not change the other.
   XFSTESTS_PATCHES: >-
     0001-common-reflink-reap-_compare_range-readers.patch
+    0002-src-t_truncate_cmtime-compare-full-timestamps.patch
 
 jobs:
   select-sha:
