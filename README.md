@@ -113,9 +113,9 @@ Bugs found here that are still unfixed are tracked in [TODO.md](TODO.md).
 - `patches/` — two kinds. Two backports for the `v6.12.57` KUnit job,
   listed in TODO.md. Plus candidate fixes:
   - `xfstests-uml.yml` applies
-    `sunrpc-decode-header-leave-call-encode-to-caller.patch` and
-    `nfs-retry-invalidate-on-ebusy.patch` to every leg, through
-    `KERNEL_PATCHES`. The second is a client fix for the generic/095
+    `sunrpc-decode-header-leave-call-encode-to-caller.patch` to every leg,
+    through `KERNEL_PATCHES`. Its `generic-095-x300` leg also applies
+    `nfs-retry-invalidate-on-ebusy.patch`, a client fix for the generic/095
     `EBUSY` read (TODO.md item 4). Its `krb5i` leg also applies
     `sunrpc-resend-after-rejected-reply.patch`, a client fix for
     generic/761 under `sec=krb5i` (TODO.md item 2).

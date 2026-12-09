@@ -267,27 +267,43 @@ upstream has proposed.
 
 ## The candidate fix
 
-`patches/nfs-retry-invalidate-on-ebusy.patch` does both in
+`patches/nfs-retry-invalidate-on-ebusy.patch` changes
 `nfs_invalidate_mapping()`: when `invalidate_inode_pages2()` returns `-EBUSY`
-for a regular file, it calls `nfs_sync_mapping()` again, which unmaps, writes
-back and commits synchronously, and retries. A fatal signal ends the loop with
-`-EINTR`. `nfs_release_folio()` is unchanged.
+for a regular file, it calls `nfs_sync_mapping()` again and retries, at most
+three times. `nfs_release_folio()` is unchanged. Code references below are
+nfsd-testing `bed1fe552`.
 
-The loop has no fixed bound. On the read path, what can attach a new
-`nfs_page` between the sync and the invalidate is limited:
-`nfs_start_io_read()` holds `inode->i_rwsem` shared, which keeps buffered
-writers out (`fs/nfs/io.c`), and `nfs_vm_page_mkwrite()` waits for
-`NFS_INO_INVALIDATING`, which `nfs_clear_invalid_mapping()` sets before it
-calls `nfs_invalidate_mapping()`. A fault that passed that wait before the bit
-was set can still dirty a folio. Code at nfsd-testing `bed1fe552`.
+Which folio fails the release: `invalidate_inode_pages2_range()` waits for
+writeback (`mm/truncate.c:775`), and `folio_unmap_invalidate()` launders a
+dirty folio through `nfs_launder_folio()` -> `nfs_wb_folio()` before it calls
+`filemap_release_folio()`. So the release fails on a clean folio whose request
+is written but not yet committed. `nfs_sync_mapping()` commits everything
+first, so the folio was dirtied and written back again after that sync. Which
+`generic/095` writer does this is not established.
 
-Tested at nfsd-testing `bed1fe552` under UML, `NFS_DELEGATIONS=0`, with the
-two `msleep()` windows above, `-i 40 generic/095`:
+Why the retry is bounded: read and splice hold `inode->i_rwsem` shared
+(`nfs_start_io_read()`, `fs/nfs/io.c`), which keeps buffered writers out.
+`nfs_file_write()` calls `nfs_clear_invalid_mapping()` at `fs/nfs/file.c:775`,
+before `nfs_start_io_write()` at `:778`; `nfs_file_mmap_prepare()` (`:234`) and
+`do_setlk()` (`:930`) also call in without `i_rwsem`. `nfs_write_begin()` does
+not wait for `NFS_INO_INVALIDATING`. On those paths other tasks can keep
+writing, and an unbounded loop would hold `NFS_INO_INVALIDATING`, and so stall
+readers and mmap write faults on the inode, for as long as they do.
 
-| kernel | failed | retries logged |
-|---|---|---|
-| windows only | 6 of 40, each a buffered read `Device or resource busy` | n/a |
-| windows plus fix, with a `pr_info()` per retry | 0 of 40 | 32 in `dmesg` |
+Tested under UML, `NFS_DELEGATIONS=0`, `-i 40 generic/095` unless stated. "Windows" means
+the two `msleep()` calls above. Retries were counted with a `pr_info()` in
+the loop.
+
+| run | kernel | failed | invalidations that hit `-EBUSY` |
+|---|---|---|---|
+| A | `bed1fe552`, windows | 6 of 40, each a buffered read `Device or resource busy` | not counted |
+| C | `bed1fe552` + fix, no windows | 0 of 40 | not counted |
+| D | `bed1fe552` + unbounded retry, windows | 0 of 40 | 33, each succeeded on the first retry (30 with `i_rwsem` held by some task, 3 without) |
+| E | `bed1fe552` + fix, windows, `-i 100` | 0 of 100 | 75, each succeeded on the first retry; none reached the bound |
+
+Run C alone shows little: without the windows the unfixed kernel also passes
+most runs. CI ran `02b8b9287`. `bed1fe552` is 4 commits ahead of it, none
+touching `fs/nfs/`, `mm/truncate.c` or `mm/filemap.c` (GitHub compare).
 
 ## Status
 

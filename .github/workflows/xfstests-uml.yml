@@ -36,7 +36,6 @@ env:
   # exercises it.
   KERNEL_PATCHES: >-
     sunrpc-decode-header-leave-call-encode-to-caller.patch
-    nfs-retry-invalidate-on-ebusy.patch
   TRACE_EVENTS: 'nfs4:nfs4_set_delegation nfs4:nfs4_setattr nfs4:nfs4_delegreturn nfs4:nfs4_delegreturn_exit nfs4:nfs4_cb_getattr nfs4:nfs4_cb_recall nfs:nfs_setattr_enter nfsd:nfsd_deleg_write nfsd:nfsd_deleg_read nfsd:nfsd_deleg_return nfsd:nfsd_vfs_setattr nfsd:nfsd_cb_getattr_done nfsd:nfsd_cb_recall_done'
 
 jobs:
@@ -83,12 +82,15 @@ jobs:
           - name: krb5p
             vers: '4.2'
             sec: krb5p
-          # Repeats the read() EBUSY flake (docs/nfs-read-ebusy.md). -i, not
-          # -I, so all 300 iterations run and the failure count is reported.
+          # Repeats generic/095 with the candidate fix for the read() EBUSY
+          # flake (docs/nfs-read-ebusy.md). -i, not -I, so all 300 iterations
+          # run and the failure count is reported. The other cfgs run
+          # without the fix and can still flake on generic/095.
           - name: generic-095-x300
             vers: '4.2'
             delegations: 'off'
             check_args: '-i 300 generic/095'
+            patches: nfs-retry-invalidate-on-ebusy.patch
 
     steps:
       - uses: actions/checkout@v4

@@ -16,38 +16,54 @@ invalidate_inode_pages2(). That fails with -EBUSY when
 nfs_release_folio() cannot release a folio, and nfs_file_read()
 returns the error to userspace.
 
-nfs_release_folio() returns false while the folio still has an
-nfs_page attached. Since commit cce0be6eb497 it calls
-nfs_wb_folio_reclaim(), which starts writeback or a commit but does
-not wait for it. A folio that gets an nfs_page again after the sync,
-for example from an mmap write fault, cannot be released.
+invalidate_inode_pages2() waits for writeback and launders dirty
+folios through nfs_launder_folio(), which writes and commits. A clean
+folio whose request is written but not yet committed is left to
+nfs_release_folio(). Since commit cce0be6eb497 that calls
+nfs_wb_folio_reclaim(), which starts the commit but does not wait for
+it, so the release fails. nfs_sync_mapping() commits everything before
+the invalidation, so such a folio was dirtied and written back again
+after that sync.
 
 [FIX]
 In nfs_invalidate_mapping(), when invalidate_inode_pages2() returns
--EBUSY for a regular file, sync the mapping again and retry. Stop on
-a fatal signal.
+-EBUSY for a regular file, sync the mapping again and retry, at most
+three times.
 
-nfs_sync_mapping() unmaps, writes back and commits, so after it a
-folio holds an nfs_page only if it was dirtied again. On the read
-path, nfs_start_io_read() holds i_rwsem shared, which keeps buffered
-writers out, and nfs_vm_page_mkwrite() waits for
-NFS_INO_INVALIDATING, which nfs_clear_invalid_mapping() sets before
-the call. Only a fault that passed that wait earlier can dirty a
-folio again.
+The bound matters because not every caller excludes writers. Read and
+splice hold i_rwsem shared, which keeps buffered writers out, but
+nfs_file_write(), nfs_file_mmap_prepare() and do_setlk() call in
+without i_rwsem, and nfs_write_begin() does not wait for
+NFS_INO_INVALIDATING. An unbounded loop there could hold
+NFS_INO_INVALIDATING for as long as other tasks keep writing.
+
+With two msleep() calls widening the race, 40 runs of generic/095
+under UML had 33 invalidations that failed with -EBUSY. Each succeeded
+on the first retry.
 
 nfs_release_folio() is left alone: making it wait again would bring
 back the deadlock that cce0be6eb497 fixed.
 
 Fixes: cce0be6eb497 ("NFS: Fix a deadlock involving nfs_release_folio()")
 ---
- fs/nfs/inode.c | 21 ++++++++++++++++-----
- 1 file changed, 16 insertions(+), 5 deletions(-)
+ fs/nfs/inode.c | 27 +++++++++++++++++++++------
+ 1 file changed, 21 insertions(+), 6 deletions(-)
 
 diff --git a/fs/nfs/inode.c b/fs/nfs/inode.c
-index 5a682f74d..712db25b0 100644
+index 5a682f74d..ec020a774 100644
 --- a/fs/nfs/inode.c
 +++ b/fs/nfs/inode.c
-@@ -1504,12 +1504,23 @@ static int nfs_invalidate_mapping(struct inode *inode, struct address_space *map
+@@ -1498,18 +1498,33 @@ int nfs_revalidate_inode(struct inode *inode, unsigned long flags)
+ }
+ EXPORT_SYMBOL_GPL(nfs_revalidate_inode);
+ 
++/* Each retry is a full sync, so keep the bound small. */
++#define NFS_INVALIDATE_RETRIES	3
++
+ static int nfs_invalidate_mapping(struct inode *inode, struct address_space *mapping)
+ {
+-	int ret;
++	int ret, tries;
  
  	nfs_fscache_invalidate(inode, 0);
  	if (mapping->nrpages != 0) {
@@ -55,22 +71,23 @@ index 5a682f74d..712db25b0 100644
 -			ret = nfs_sync_mapping(mapping);
 -			if (ret < 0)
 -				return ret;
-+		for (;;) {
++		/*
++		 * invalidate_inode_pages2() fails with -EBUSY on a folio whose
++		 * request is written but not yet committed: nfs_release_folio()
++		 * starts the commit but does not wait for it.  The sync below
++		 * commits, but a folio can be dirtied and written back again
++		 * after it.  Sync and retry a few times.
++		 */
++		for (tries = 0; ; tries++) {
 +			if (S_ISREG(inode->i_mode)) {
 +				ret = nfs_sync_mapping(mapping);
 +				if (ret < 0)
 +					return ret;
 +			}
 +			ret = invalidate_inode_pages2(mapping);
-+			/*
-+			 * nfs_release_folio() does not wait for writeback or
-+			 * commit, so a folio dirtied after the sync above makes
-+			 * this fail with -EBUSY.  Sync and try again.
-+			 */
-+			if (ret != -EBUSY || !S_ISREG(inode->i_mode))
++			if (ret != -EBUSY || !S_ISREG(inode->i_mode) ||
++			    tries == NFS_INVALIDATE_RETRIES)
 +				break;
-+			if (fatal_signal_pending(current))
-+				return -EINTR;
  		}
 -		ret = invalidate_inode_pages2(mapping);
  		if (ret < 0)
