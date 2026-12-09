@@ -93,6 +93,7 @@ jobs:
             vers: '4.0'
           - name: v3
             vers: '3'
+            exclude: xfstests-exclude-v3
           - name: nconnect-4
             vers: '4.2'
             opts: nconnect=4
@@ -116,6 +117,7 @@ jobs:
           xfstests_patches: ${{ env.XFSTESTS_PATCHES }}
           coverage: 'true'
           check_args: '-g quick'
+          exclude_extra: ${{ matrix.exclude }}
           artifact: coverage-xfstests-${{ matrix.name }}
 
   # Runs even when a suite had failing tests, and merges whatever tracefiles

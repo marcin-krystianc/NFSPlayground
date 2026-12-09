@@ -9,7 +9,8 @@ name: NFS xfstests (agent)
 #   {"legs": [{"name": "delegations-on", "vers": "4.2",
 #              "check_args": "-i 20 generic/258",
 #              "patches": "sunrpc-decode-header-leave-call-encode-to-caller.patch",
-#              "xfstests_patches": "0001-common-reflink-reap-_compare_range-readers.patch"}]}
+#              "xfstests_patches": "0001-common-reflink-reap-_compare_range-readers.patch",
+#              "exclude": "xfstests-exclude-v3"}]}
 #
 # Nothing is applied implicitly: unlike xfstests-uml.yml there is no
 # KERNEL_PATCHES or XFSTESTS_PATCHES, so each leg lists every patch it needs.
@@ -70,4 +71,5 @@ jobs:
           xfstests_patches: ${{ matrix.leg.xfstests_patches }}
           check_args: ${{ matrix.leg.check_args || '-g quick' }}
           trace_events: ${{ matrix.leg.trace_events }}
+          exclude_extra: ${{ matrix.leg.exclude }}
           artifact: agent-${{ matrix.leg.name }}

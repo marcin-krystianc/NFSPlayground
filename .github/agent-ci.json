@@ -1,0 +1,72 @@
+{
+ "legs": [
+  {
+   "patches": "sunrpc-decode-header-leave-call-encode-to-caller.patch",
+   "xfstests_patches": "0001-common-reflink-reap-_compare_range-readers.patch",
+   "check_args": "generic/444",
+   "name": "delegations-off",
+   "vers": "4.2",
+   "delegations": "off"
+  },
+  {
+   "patches": "sunrpc-decode-header-leave-call-encode-to-caller.patch",
+   "xfstests_patches": "0001-common-reflink-reap-_compare_range-readers.patch",
+   "check_args": "generic/444",
+   "name": "delegations-on",
+   "vers": "4.2"
+  },
+  {
+   "patches": "sunrpc-decode-header-leave-call-encode-to-caller.patch",
+   "xfstests_patches": "0001-common-reflink-reap-_compare_range-readers.patch",
+   "check_args": "generic/444",
+   "name": "v4.1",
+   "vers": "4.1"
+  },
+  {
+   "patches": "sunrpc-decode-header-leave-call-encode-to-caller.patch",
+   "xfstests_patches": "0001-common-reflink-reap-_compare_range-readers.patch",
+   "check_args": "generic/444",
+   "name": "v4.0",
+   "vers": "4.0"
+  },
+  {
+   "patches": "sunrpc-decode-header-leave-call-encode-to-caller.patch",
+   "xfstests_patches": "0001-common-reflink-reap-_compare_range-readers.patch",
+   "check_args": "generic/444",
+   "name": "v3",
+   "vers": "3",
+   "exclude": "xfstests-exclude-v3"
+  },
+  {
+   "patches": "sunrpc-decode-header-leave-call-encode-to-caller.patch",
+   "xfstests_patches": "0001-common-reflink-reap-_compare_range-readers.patch",
+   "check_args": "generic/444",
+   "name": "v3-noexclude",
+   "vers": "3"
+  },
+  {
+   "patches": "sunrpc-decode-header-leave-call-encode-to-caller.patch",
+   "xfstests_patches": "0001-common-reflink-reap-_compare_range-readers.patch",
+   "check_args": "generic/444",
+   "name": "nconnect-4",
+   "vers": "4.2",
+   "opts": "nconnect=4"
+  },
+  {
+   "patches": "sunrpc-decode-header-leave-call-encode-to-caller.patch sunrpc-resend-after-rejected-reply.patch",
+   "xfstests_patches": "0001-common-reflink-reap-_compare_range-readers.patch",
+   "check_args": "generic/444",
+   "name": "krb5i",
+   "vers": "4.2",
+   "sec": "krb5i"
+  },
+  {
+   "patches": "sunrpc-decode-header-leave-call-encode-to-caller.patch",
+   "xfstests_patches": "0001-common-reflink-reap-_compare_range-readers.patch",
+   "check_args": "generic/444",
+   "name": "krb5p",
+   "vers": "4.2",
+   "sec": "krb5p"
+  }
+ ]
+}
