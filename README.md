@@ -106,21 +106,24 @@ Bugs found here that are still unfixed are tracked in [TODO.md](TODO.md).
 - [TODO.md](TODO.md) — the patches waiting to be sent, the bugs found so far,
   and the harness decisions each one leaves open.
 - [docs/nfs-read-ebusy.md](docs/nfs-read-ebusy.md) — a buffered `read()` on
-  NFS returning `EBUSY`, which is why generic/095 flakes. Client bug, no
-  patch yet.
+  NFS returning `EBUSY`, which is why generic/095 flakes. Client bug;
+  candidate fix `patches/nfs-retry-invalidate-on-ebusy.patch`.
 - [docs/xfstests-vs-pynfs.md](docs/xfstests-vs-pynfs.md) — what each suite
   actually tests, and where they differ.
 - `patches/` — two kinds. Two backports for the `v6.12.57` KUnit job,
   listed in TODO.md. Plus candidate fixes:
   - `xfstests-uml.yml` applies
-    `sunrpc-decode-header-leave-call-encode-to-caller.patch` to every leg,
-    through `KERNEL_PATCHES`. Its `krb5i` leg also applies
+    `sunrpc-decode-header-leave-call-encode-to-caller.patch` and
+    `nfs-retry-invalidate-on-ebusy.patch` to every leg, through
+    `KERNEL_PATCHES`. The second is a client fix for the generic/095
+    `EBUSY` read (TODO.md item 4). Its `krb5i` leg also applies
     `sunrpc-resend-after-rejected-reply.patch`, a client fix for
     generic/761 under `sec=krb5i` (TODO.md item 2).
   - No workflow applies `svc-send-account-reply-pages.patch`.
     `nfsd-testing` and `nfsd-next` carry the upstream reply-page fix
     above. `master` does not.
-  - `coverage.yml` applies no kernel patch.
+  - `coverage.yml` applies `sunrpc-resend-after-rejected-reply.patch` and
+    `nfs-retry-invalidate-on-ebusy.patch`, through `COVERAGE_PATCHES`.
 - `patches/xfstests/` — fixes to the xfstests submodule, applied on every
   leg of `xfstests-uml.yml` and `coverage.yml` through `XFSTESTS_PATCHES`.
   `0001-common-reflink-reap-_compare_range-readers.patch` fixes a race that

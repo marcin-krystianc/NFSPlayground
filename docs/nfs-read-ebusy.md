@@ -4,7 +4,8 @@ A buffered `read()` on an NFS mount fails with `EBUSY` while the same file is
 being written concurrently. In xfstests it shows up as an intermittent
 `generic/095` failure. The cause is in the NFS client: a transient failure to
 invalidate the page cache is returned to `read(2)` instead of being retried.
-There is no patch yet. This file is the analysis and the reproducer.
+This file is the analysis, the reproducer and the candidate fix,
+`patches/nfs-retry-invalidate-on-ebusy.patch`.
 
 Code references are upstream master `4982d3552` (v7.3-rc3). Measured with
 knfsd and the NFS client in one UML kernel over loopback, NFSv4.2, `sec=sys`,
@@ -264,8 +265,33 @@ commit of the offending folios synchronously in a context where that is safe,
 which reclaim is not and a `read(2)` is. This is an assessment, not something
 upstream has proposed.
 
+## The candidate fix
+
+`patches/nfs-retry-invalidate-on-ebusy.patch` does both in
+`nfs_invalidate_mapping()`: when `invalidate_inode_pages2()` returns `-EBUSY`
+for a regular file, it calls `nfs_sync_mapping()` again, which unmaps, writes
+back and commits synchronously, and retries. A fatal signal ends the loop with
+`-EINTR`. `nfs_release_folio()` is unchanged.
+
+The loop has no fixed bound. On the read path, what can attach a new
+`nfs_page` between the sync and the invalidate is limited:
+`nfs_start_io_read()` holds `inode->i_rwsem` shared, which keeps buffered
+writers out (`fs/nfs/io.c`), and `nfs_vm_page_mkwrite()` waits for
+`NFS_INO_INVALIDATING`, which `nfs_clear_invalid_mapping()` sets before it
+calls `nfs_invalidate_mapping()`. A fault that passed that wait before the bit
+was set can still dirty a folio. Code at nfsd-testing `bed1fe552`.
+
+Tested at nfsd-testing `bed1fe552` under UML, `NFS_DELEGATIONS=0`, with the
+two `msleep()` windows above, `-i 40 generic/095`:
+
+| kernel | failed | retries logged |
+|---|---|---|
+| windows only | 6 of 40, each a buffered read `Device or resource busy` | n/a |
+| windows plus fix, with a `pr_info()` per retry | 0 of 40 | 32 in `dmesg` |
+
 ## Status
 
-Not reported upstream. The CI legs that hit it are the NFSv4.2 ones;
-`generic/095` is in `-g quick` and in no exclude file, so every variant runs
-it and any of them can flake.
+Not reported upstream. The fix is not sent. CI has hit it on NFSv4.2 legs
+and, in nightly run 48260384531, on the v3 leg. `generic/095` is in
+`-g quick` and in no exclude file, so every variant runs it and any of them
+can flake.

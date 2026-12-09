@@ -40,6 +40,8 @@ Before sending: add `Signed-off-by`.
 `docs/nfs-read-ebusy.md`. `nfs_file_read()` propagates an
 `invalidate_inode_pages2()` failure that `nfs_file_write()` ignores.
 Triggered by `cce0be6eb497`. Precedent: `874f946376de`.
+Candidate fix: `patches/nfs-retry-invalidate-on-ebusy.patch`, applied in
+CI. It retries the invalidation after another sync.
 
 - Report to linux-nfs with the reproducer.
 - Move the instrumentation from the VM (`~/gssdbg/ebusy-probes.diff`) into
@@ -65,5 +67,5 @@ Reasons for both are in `scripts/xfstests-exclude`.
 
 ### 6. generic/095 and item 4
 
-In `-g quick` and not excluded, so any NFSv4.2 leg can flake on item 4.
-Leave it, or exclude it with a link once item 4 is reported.
+In `-g quick` and not excluded, so any leg can flake on item 4. The
+candidate fix is applied in CI, so leave it included.
