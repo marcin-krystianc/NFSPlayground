@@ -12,10 +12,11 @@ delegated timestamps is applied, but can be undone later:
   nfsd4_finalize_deleg_timestamps() stamps it to the current time at
   DELEGRETURN, unless a delegated mtime was applied (dl_setattr).
 
-Drop a delegated time the inode already holds before vetting it, in
-nfsd4_deleg_set_times() and in cb_getattr_time_unchanged(). When the
-dropped mtime is not the one at grant, set dl_setattr as if it had been
-applied, so DELEGRETURN does not restamp the file.
+Drop a delegated time the inode already holds: in nfsd4_deleg_set_times()
+before vetting it, and in cb_getattr_time_unchanged() also when vetting
+clamped it. When the mtime dropped in nfsd4_deleg_set_times() is not the
+one at grant, set dl_setattr as if it had been applied, so DELEGRETURN
+does not restamp the file.
 
 Found by xfstests generic/634 with delegations on: with the client
 sending the times in a SETATTR, every file the test writes and then

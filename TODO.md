@@ -65,15 +65,19 @@ The reason is in `scripts/xfstests-exclude`.
   `patches/nfs-send-explicit-times-in-setattr-under-timestamp-delegation.patch`
   sends them in a SETATTR; 258 passed with it alone.
   `patches/nfsd-keep-times-holder-set-with-setattr.patch` keeps them
-  against the delegated times and the restamp of a written file; 634 needs
-  both (local UML runs, 2026-12-10). Before sending:
+  against the delegated times and the restamp of a written file. In local
+  UML runs (2026-12-10) 634's times survived the remount only with both
+  patches; its year-2147483647 file was not checked there (the host's
+  uutils touch cannot parse the date). Before sending:
   - add `Signed-off-by`, and a `Fixes:` tag if one applies (not found:
     the local nfsd-testing tree is shallow);
   - check against Jeff Layton's delegated-timestamp rework (linux-nfs,
     "[PATCH 0/5] nfsd: more fixes for delegated timestamp issues",
     2026-12-02, says it is in progress);
-  - known gap: a read delegation with delegated atime records no atime at
-    grant, so a future atime set by the holder is still clamped there.
+  - known gaps: a read delegation with delegated atime records no atime at
+    grant, so a future atime set by the holder is still clamped there; an
+    mtime set back to exactly its value at grant after a WRITE is still
+    restamped at DELEGRETURN (as before the patch);
   - the CB_GETATTR part of the nfsd patch (a GETATTR from another client
     during the delegation) is not exercised by 258 or 634; test it, for
     example with pynfs.
