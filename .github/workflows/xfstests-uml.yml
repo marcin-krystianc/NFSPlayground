@@ -32,10 +32,14 @@ env:
   XFSTESTS_PATCHES: >-
     0001-common-reflink-reap-_compare_range-readers.patch
   # Applied to the kernel on every entry, before the entry's own patches.
-  # A cleanup with no functional change, carried so every configuration
-  # exercises it.
+  # The SUNRPC cleanup has no functional change and is carried so every
+  # configuration exercises it. The NFS and nfsd delegated-timestamp fixes
+  # keep explicit times set under a timestamp delegation (generic/258 and
+  # generic/634 with delegations on); they change nothing without one.
   KERNEL_PATCHES: >-
     sunrpc-decode-header-leave-call-encode-to-caller.patch
+    nfs-send-explicit-mtime-in-setattr-under-timestamp-delegation.patch
+    nfsd-rebase-delegated-times-on-holder-setattr.patch
   TRACE_EVENTS: 'nfs4:nfs4_set_delegation nfs4:nfs4_setattr nfs4:nfs4_delegreturn nfs4:nfs4_delegreturn_exit nfs4:nfs4_cb_getattr nfs4:nfs4_cb_recall nfs:nfs_setattr_enter nfsd:nfsd_deleg_write nfsd:nfsd_deleg_read nfsd:nfsd_deleg_return nfsd:nfsd_vfs_setattr nfsd:nfsd_cb_getattr_done nfsd:nfsd_cb_recall_done'
 
 jobs:
