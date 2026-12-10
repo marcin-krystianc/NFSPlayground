@@ -74,6 +74,9 @@ The reason is in `scripts/xfstests-exclude`.
     2026-12-02, says it is in progress);
   - known gap: a read delegation with delegated atime records no atime at
     grant, so a future atime set by the holder is still clamped there.
+  - the CB_GETATTR part of the nfsd patch (a GETATTR from another client
+    during the delegation) is not exercised by 258 or 634; test it, for
+    example with pynfs.
 
 ## CI and harness
 
