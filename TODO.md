@@ -38,8 +38,8 @@ Before sending: add `Signed-off-by`.
 `docs/nfs-read-ebusy.md`. `nfs_file_read()` propagates an
 `invalidate_inode_pages2()` failure that `nfs_file_write()` ignores.
 Triggered by `cce0be6eb497`. Precedent: `874f946376de`.
-Candidate fix, not ready to send until CI verifies it; then add
-`Signed-off-by`:
+Candidate fix, verified in CI (agent runs 48439355858, 48444048826); add
+`Signed-off-by` before sending:
 `patches/nfs-retry-invalidate-on-ebusy.patch`, applied in `coverage.yml` and
 on the `generic-095-x300-fix` leg of `xfstests-uml.yml`. It retries the
 invalidation after another sync.
