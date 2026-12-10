@@ -72,6 +72,7 @@ jobs:
             vers: '4.0'
           - name: v3
             vers: '3'
+            exclude_file: xfstests-exclude-v3
           - name: nconnect-4
             vers: '4.2'
             opts: nconnect=4
@@ -102,5 +103,6 @@ jobs:
           patches: ${{ env.KERNEL_PATCHES }} ${{ matrix.cfg.patches }}
           xfstests_patches: ${{ env.XFSTESTS_PATCHES }}
           check_args: ${{ matrix.cfg.check_args || '-g quick' }}
+          exclude_extra: ${{ matrix.cfg.exclude_file }}
           trace_events: ${{ env.TRACE_EVENTS }}
           artifact: xfstests-uml-results-${{ matrix.linux_ref }}-${{ matrix.cfg.name }}

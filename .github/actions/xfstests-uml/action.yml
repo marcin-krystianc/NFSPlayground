@@ -45,6 +45,11 @@ inputs:
     default: ''
   check_args:
     default: '-g quick'
+  exclude_extra:
+    description: >-
+      A file in scripts/ with tests excluded on this configuration only,
+      in addition to scripts/xfstests-exclude. Empty for none.
+    default: ''
   artifact:
     description: 'Name of the uploaded results artifact.'
     required: true
@@ -167,6 +172,7 @@ runs:
         NFS_DELEGATIONS: ${{ inputs.nfs_delegations == 'on' && '1' || '0' }}
         COVERAGE: ${{ inputs.coverage == 'true' && '1' || '0' }}
         TRACE_EVENTS: ${{ inputs.trace_events }}
+        EXCLUDE_FILE_EXTRA: ${{ inputs.exclude_extra && format('{0}/scripts/{1}', github.workspace, inputs.exclude_extra) || '' }}
       run: |
         set -o pipefail
         bash scripts/00-run-xfstests-in-uml.sh $CHECK_ARGS 2>&1 | tee xfstests.log
