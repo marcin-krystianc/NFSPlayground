@@ -38,8 +38,8 @@ env:
   # generic/634 with delegations on); they change nothing without one.
   KERNEL_PATCHES: >-
     sunrpc-decode-header-leave-call-encode-to-caller.patch
-    nfs-send-explicit-mtime-in-setattr-under-timestamp-delegation.patch
-    nfsd-rebase-delegated-times-on-holder-setattr.patch
+    nfs-send-explicit-times-in-setattr-under-timestamp-delegation.patch
+    nfsd-keep-times-holder-set-with-setattr.patch
   TRACE_EVENTS: 'nfs4:nfs4_set_delegation nfs4:nfs4_setattr nfs4:nfs4_delegreturn nfs4:nfs4_delegreturn_exit nfs4:nfs4_cb_getattr nfs4:nfs4_cb_recall nfs:nfs_setattr_enter nfsd:nfsd_deleg_write nfsd:nfsd_deleg_read nfsd:nfsd_deleg_return nfsd:nfsd_vfs_setattr nfsd:nfsd_cb_getattr_done nfsd:nfsd_cb_recall_done'
 
 jobs:
@@ -55,9 +55,9 @@ jobs:
       # empty, so each cfg states only what differs. "name" must be unique,
       # since it is part of the artifact name.
       #
-      # The candidate fixes in patches/ belong to the configuration each one
-      # concerns, so krb5i names its own; every other cfg tests the tree
-      # with KERNEL_PATCHES only. "patches" applies on every ref.
+      # A candidate fix that concerns one configuration goes in that cfg's
+      # "patches", as krb5i's does; one that concerns several goes in
+      # KERNEL_PATCHES. "patches" applies on every ref.
       matrix:
         # master lacks the krb5i reply-page fix that nfsd-testing and
         # nfsd-next carry. Its krb5i leg needs

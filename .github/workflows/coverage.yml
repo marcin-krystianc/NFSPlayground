@@ -26,8 +26,8 @@ env:
   # one configuration only (A patch shifts line numbers in the files it touches)
   COVERAGE_PATCHES: >-
     sunrpc-resend-after-rejected-reply.patch
-    nfs-send-explicit-mtime-in-setattr-under-timestamp-delegation.patch
-    nfsd-rebase-delegated-times-on-holder-setattr.patch
+    nfs-send-explicit-times-in-setattr-under-timestamp-delegation.patch
+    nfsd-keep-times-holder-set-with-setattr.patch
   # The same list as xfstests-uml.yml's XFSTESTS_PATCHES. Kept separate,
   # like the matrices, so changing one workflow does not change the other.
   XFSTESTS_PATCHES: >-

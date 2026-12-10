@@ -1,23 +1,25 @@
 From: Marcin Krystianc <marcin.krystianc@gmail.com>
-Subject: [PATCH] NFS: send an explicit mtime in a SETATTR under a timestamp delegation
+Subject: [PATCH] NFS: send explicit times in a SETATTR under a timestamp delegation
 
 With a write delegation that delegates timestamps, nfs_setattr() keeps a
 utimensat() with explicit times by the file's owner on the client. The
-times reach the server only as TIME_DELEG_ACCESS and TIME_DELEG_MODIFY,
-in the SETATTR before DELEGRETURN. knfsd's nfsd4_vet_deleg_time()
-ignores a delegated time earlier than the time at grant and clamps one
-in the future to the current time, so the explicit times are lost:
-"touch -t 196001010101" reads back as the current time after a remount.
+server learns them only as delegated times: TIME_DELEG_ACCESS and
+TIME_DELEG_MODIFY in a CB_GETATTR reply or in the SETATTR before
+DELEGRETURN. knfsd's nfsd4_vet_deleg_time() ignores a delegated time
+earlier than the time at grant and clamps one in the future to the
+current time, so the explicit times are lost: a file touched to a
+1960 date has the current time after a remount.
 
 Send explicit times in a SETATTR (SET_TO_CLIENT_TIME), as is already
 done when the caller does not own the file. Only "set to now" stays on
-the client.
+the client. This also stops an explicit atime given with a "now" mtime
+from being replaced by the current time.
 
-Found by xfstests generic/258 and generic/634 with delegations on.
+Found by xfstests generic/258 with delegations on.
 
 ---
 diff --git a/fs/nfs/inode.c b/fs/nfs/inode.c
-index 5a682f74d..bce538a95 100644
+index 5a682f74d..ab1ae20b2 100644
 --- a/fs/nfs/inode.c
 +++ b/fs/nfs/inode.c
 @@ -663,24 +663,6 @@ void nfs_delegated_ctime_raise(struct inode *inode,
@@ -54,15 +56,15 @@ index 5a682f74d..bce538a95 100644
  
  	nfs_inc_stats(inode, NFSIOS_VFSSETATTR);
  
-@@ -756,21 +736,18 @@ nfs_setattr(const struct mnt_idmap *idmap, struct dentry *dentry,
+@@ -756,20 +736,19 @@ nfs_setattr(const struct mnt_idmap *idmap, struct dentry *dentry,
  			attr->ia_valid &= ~ATTR_SIZE;
  	}
  
 -	if (nfs_have_delegated_mtime(inode) && attr->ia_valid & ATTR_MTIME) {
 +	/*
-+	 * An explicit mtime goes to the server in a SETATTR. A delegated
-+	 * time can't carry it: the server ignores one earlier than the time
-+	 * at grant and clamps one in the future.
++	 * Explicit times go to the server in a SETATTR. A delegated time
++	 * can't carry them: the server ignores one earlier than the time at
++	 * grant and clamps one in the future.
 +	 */
 +	if (nfs_have_delegated_mtime(inode) && attr->ia_valid & ATTR_MTIME &&
 +	    !(attr->ia_valid & ATTR_MTIME_SET)) {
@@ -79,11 +81,11 @@ index 5a682f74d..bce538a95 100644
 -			if (attr->ia_valid & ATTR_ATIME)
 -				nfs_update_atime(inode);
 -			attr->ia_valid &= ~(ATTR_MTIME|ATTR_ATIME);
--		}
 +		nfs_update_mtime(inode);
-+		if (attr->ia_valid & ATTR_ATIME)
++		attr->ia_valid &= ~ATTR_MTIME;
++		if ((attr->ia_valid & (ATTR_ATIME | ATTR_ATIME_SET)) == ATTR_ATIME) {
 +			nfs_update_atime(inode);
-+		attr->ia_valid &= ~(ATTR_MTIME|ATTR_ATIME);
++			attr->ia_valid &= ~ATTR_ATIME;
+ 		}
  		spin_unlock(&inode->i_lock);
  	} else if (nfs_have_delegated_atime(inode) &&
- 		   attr->ia_valid & ATTR_ATIME &&

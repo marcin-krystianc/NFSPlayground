@@ -1,0 +1,160 @@
+From: Marcin Krystianc <marcin.krystianc@gmail.com>
+Subject: [PATCH] nfsd: keep times the delegation holder set with SETATTR
+
+A SETATTR of atime or mtime by the holder of a write delegation with
+delegated timestamps is applied, but two things undo it at DELEGRETURN:
+
+- The client then reports the times it set as TIME_DELEG_ACCESS and
+  TIME_DELEG_MODIFY. nfsd4_vet_deleg_time() clamps one in the future to
+  the current time.
+- If the file was written under the delegation, dl_written is set and
+  nfsd4_finalize_deleg_timestamps() stamps the file to the current time,
+  unless a delegated mtime was applied (dl_setattr).
+
+In nfsd4_deleg_set_times(), drop a delegated time the inode already
+holds before vetting it, as cb_getattr_drop_unchanged() does for
+CB_GETATTR. After a SETATTR that sets mtime, clear the holder's
+dl_written: the mtime set covers the WRITEs before it, and a later WRITE
+sets dl_written again. The Linux client flushes dirty data before such a
+SETATTR (nfs_setattr()); with a client that does not, a WRITE flushed
+after it still gets the file restamped at DELEGRETURN.
+
+Found by xfstests generic/634 with delegations on: with the client
+sending the times in a SETATTR, every file the test writes and then
+touches still reads back as the current time after a remount.
+
+---
+diff --git a/fs/nfsd/nfs4proc.c b/fs/nfsd/nfs4proc.c
+index 33858c903..f7db625f1 100644
+--- a/fs/nfsd/nfs4proc.c
++++ b/fs/nfsd/nfs4proc.c
+@@ -1364,6 +1364,15 @@ nfsd4_secinfo_no_name_release(union nfsd4_op_u *u)
+ #define NFSD4_DELEG_TIME_BITS	(FATTR4_WORD2_TIME_DELEG_ACCESS | \
+ 				 FATTR4_WORD2_TIME_DELEG_MODIFY)
+ 
++static bool deleg_time_unchanged(struct inode *inode,
++				 const struct timespec64 *req,
++				 struct timespec64 cur)
++{
++	struct timespec64 ts = timestamp_truncate(*req, inode);
++
++	return timespec64_equal(&ts, &cur);
++}
++
+ /*
+  * Apply a delegation holder's times in a times-only setattr. The stateid,
+  * not file ownership, grants the authority to set them, hence ATTR_FORCE.
+@@ -1387,13 +1396,23 @@ nfsd4_deleg_set_times(struct svc_rqst *rqstp, struct svc_fh *fhp,
+ 		return status;
+ 	inode = d_inode(fhp->fh_dentry);
+ 
++	/*
++	 * A delegated time the inode already holds changes nothing. It is
++	 * dropped before vetting, which would clamp it if it is in the
++	 * future: the holder may have set it with an ordinary SETATTR.
++	 */
++	inode_lock(inode);
+ 	now = current_time(inode);
+-	if (setattr->sa_bmval[2] & FATTR4_WORD2_TIME_DELEG_ACCESS) {
++	if (setattr->sa_bmval[2] & FATTR4_WORD2_TIME_DELEG_ACCESS &&
++	    !deleg_time_unchanged(inode, &setattr->sa_deleg_atime,
++				  inode_get_atime(inode))) {
+ 		iattr.ia_atime = setattr->sa_deleg_atime;
+ 		if (nfsd4_vet_deleg_time(&iattr.ia_atime, &dp->dl_atime, &now))
+ 			iattr.ia_valid |= ATTR_ATIME | ATTR_ATIME_SET;
+ 	}
+-	if (setattr->sa_bmval[2] & FATTR4_WORD2_TIME_DELEG_MODIFY) {
++	if (setattr->sa_bmval[2] & FATTR4_WORD2_TIME_DELEG_MODIFY &&
++	    !deleg_time_unchanged(inode, &setattr->sa_deleg_mtime,
++				  inode_get_mtime(inode))) {
+ 		iattr.ia_mtime = setattr->sa_deleg_mtime;
+ 		if (nfsd4_vet_deleg_time(&iattr.ia_mtime, &dp->dl_mtime, &now)) {
+ 			iattr.ia_valid |= ATTR_MTIME | ATTR_MTIME_SET | ATTR_CTIME;
+@@ -1403,11 +1422,12 @@ nfsd4_deleg_set_times(struct svc_rqst *rqstp, struct svc_fh *fhp,
+ 				iattr.ia_valid |= ATTR_CTIME_SET;
+ 		}
+ 	}
+-	if (!iattr.ia_valid)
++	if (!iattr.ia_valid) {
++		inode_unlock(inode);
+ 		return nfs_ok;
++	}
+ 
+ 	iattr.ia_valid |= ATTR_FORCE;
+-	inode_lock(inode);
+ 	host_err = notify_change(&nop_mnt_idmap, fhp->fh_dentry, &iattr, NULL);
+ 	/*
+ 	 * Other clients' GETATTRs report ncf_initial_cinfo rather than the
+@@ -1443,6 +1463,7 @@ nfsd4_setattr(struct svc_rqst *rqstp, struct nfsd4_compound_state *cstate,
+ 	struct nfs4_stid *st = NULL;
+ 	u32 deleg_bits, other_bits;
+ 	__be32 status = nfs_ok;
++	bool set_mtime;
+ 	struct inode *inode;
+ 	bool save_no_wcc;
+ 	int err;
+@@ -1519,10 +1540,13 @@ nfsd4_setattr(struct svc_rqst *rqstp, struct nfsd4_compound_state *cstate,
+ 					   setattr->sa_acl, &attrs);
+ 		if (status)
+ 			goto out;
++		set_mtime = setattr->sa_iattr.ia_valid & ATTR_MTIME;
+ 		save_no_wcc = cstate->current_fh.fh_no_wcc;
+ 		cstate->current_fh.fh_no_wcc = true;
+ 		status = nfsd_setattr(rqstp, &cstate->current_fh, &attrs, NULL);
+ 		cstate->current_fh.fh_no_wcc = save_no_wcc;
++		if (!status && set_mtime)
++			nfsd4_deleg_mtime_set(cstate->clp, &cstate->current_fh);
+ 		if (!status)
+ 			status = nfserrno(attrs.na_labelerr);
+ 		if (!status)
+diff --git a/fs/nfsd/nfs4state.c b/fs/nfsd/nfs4state.c
+index 45c105a1f..5937858b7 100644
+--- a/fs/nfsd/nfs4state.c
++++ b/fs/nfsd/nfs4state.c
+@@ -10690,6 +10690,34 @@ bool nfsd4_vet_deleg_time(struct timespec64 *req, const struct timespec64 *orig,
+ 	return true;
+ }
+ 
++/**
++ * nfsd4_deleg_mtime_set - note a SETATTR of mtime by a delegation holder
++ * @clp: client that sent the SETATTR
++ * @fhp: file handle of the file
++ *
++ * The mtime just set covers the WRITEs before it, so DELEGRETURN need not
++ * stamp the file to the current time for them. A later WRITE marks the
++ * delegation written again.
++ */
++void nfsd4_deleg_mtime_set(struct nfs4_client *clp, struct svc_fh *fhp)
++{
++	struct nfs4_delegation *dp;
++	struct nfs4_file *fp;
++
++	if (!clp)
++		return;
++	fp = nfsd4_file_hash_lookup(fhp);
++	if (!fp)
++		return;
++	spin_lock(&fp->fi_lock);
++	list_for_each_entry(dp, &fp->fi_delegations, dl_perfile)
++		if (dp->dl_stid.sc_client == clp &&
++		    dp->dl_type == OPEN_DELEGATE_WRITE_ATTRS_DELEG)
++			dp->dl_written = false;
++	spin_unlock(&fp->fi_lock);
++	put_nfs4_file(fp);
++}
++
+ /*
+  * Should a vetted CB_GETATTR time be dropped rather than applied?
+  * dl_atime and dl_mtime stay at their grant values, so a reply that
+diff --git a/fs/nfsd/state.h b/fs/nfsd/state.h
+index 7afdf6ef6..af39145c1 100644
+--- a/fs/nfsd/state.h
++++ b/fs/nfsd/state.h
+@@ -361,6 +361,7 @@ static inline bool deleg_attrs_deleg(u32 dl_type)
+ 	       dl_type == OPEN_DELEGATE_WRITE_ATTRS_DELEG;
+ }
+ 
++void nfsd4_deleg_mtime_set(struct nfs4_client *clp, struct svc_fh *fhp);
+ bool nfsd4_vet_deleg_time(struct timespec64 *cb, const struct timespec64 *orig,
+ 			  const struct timespec64 *now);
+ 

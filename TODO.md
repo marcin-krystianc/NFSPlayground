@@ -56,21 +56,24 @@ Setting a large NFSv4 ACL fails with `EINVAL`, per
 
 The reason is in `scripts/xfstests-exclude`.
 
-- generic/444: NFSv3 MKDIR cannot carry an ACL. On the v4 legs it would not
-  run anyway, since the NFSv4 client has no POSIX ACLs ("ACLs not
-  supported").
+- generic/444: NFSv3 MKDIR cannot carry an ACL.
 
 ## Candidate fixes, not sent
 
-- generic/258, generic/634 with delegations on: explicit times set under a
-  timestamp delegation were lost. The client kept them until DELEGRETURN,
-  where knfsd ignores a delegated time earlier than the time at grant and
-  clamps one in the future; it also restamps a written file to now. Fixed
-  by `patches/nfs-send-explicit-mtime-in-setattr-under-timestamp-delegation.patch` (client sends explicit times in a SETATTR) and
-  `patches/nfsd-rebase-delegated-times-on-holder-setattr.patch` (knfsd vets later delegated times against the times that
-  SETATTR set). Add `Signed-off-by` before sending. Jeff Layton is
-  reworking delegated timestamps (linux-nfs, 2026-12-02 "[PATCH 0/5] nfsd:
-  more fixes for delegated timestamp issues"); check against that first.
+- generic/258, generic/634 with delegations on: times set with utimensat()
+  under a timestamp delegation were lost at DELEGRETURN.
+  `patches/nfs-send-explicit-times-in-setattr-under-timestamp-delegation.patch`
+  sends them in a SETATTR; 258 passed with it alone.
+  `patches/nfsd-keep-times-holder-set-with-setattr.patch` keeps them
+  against the delegated times and the restamp of a written file; 634 needs
+  both (local UML runs, 2026-12-10). Before sending:
+  - add `Signed-off-by`, and a `Fixes:` tag if one applies (not found:
+    the local nfsd-testing tree is shallow);
+  - check against Jeff Layton's delegated-timestamp rework (linux-nfs,
+    "[PATCH 0/5] nfsd: more fixes for delegated timestamp issues",
+    2026-12-02, says it is in progress);
+  - known gap: a read delegation with delegated atime records no atime at
+    grant, so a future atime set by the holder is still clamped there.
 
 ## CI and harness
 
