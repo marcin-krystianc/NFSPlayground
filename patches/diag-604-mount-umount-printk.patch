@@ -1,0 +1,29 @@
+diff --git a/fs/namespace.c b/fs/namespace.c
+index 229b9be6d..fb697f7c1 100644
+--- a/fs/namespace.c
++++ b/fs/namespace.c
+@@ -2011,6 +2011,9 @@ static int do_umount(struct mount *mnt, int flags)
+ 			umount_tree(mnt, UMOUNT_PROPAGATE|UMOUNT_SYNC);
+ 			retval = 0;
+ 		}
++		if (!strncmp(sb->s_type->name, "nfs", 3))
++			pr_info("diag604: umount pid %d mnt %px count %d ret %d\n",
++				current->pid, &mnt->mnt, mnt_get_count(mnt), retval);
+ 	}
+ out:
+ 	unlock_mount_hash();
+@@ -4365,6 +4368,14 @@ int path_mount(const char *dev_name, const struct path *path,
+ 	if (flags & MS_MOVE)
+ 		return do_move_mount_old(path, dev_name);
+ 
++	if (type_page && !strncmp(type_page, "nfs", 3)) {
++		pr_info("diag604: mount enter pid %d %s mnt %px\n",
++			current->pid, dev_name, path->mnt);
++		ret = do_new_mount(path, type_page, sb_flags, mnt_flags,
++				   dev_name, data_page);
++		pr_info("diag604: mount exit pid %d ret %d\n", current->pid, ret);
++		return ret;
++	}
+ 	return do_new_mount(path, type_page, sb_flags, mnt_flags, dev_name,
+ 			    data_page);
+ }

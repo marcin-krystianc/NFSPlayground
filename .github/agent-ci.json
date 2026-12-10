@@ -1,0 +1,14 @@
+{"legs": [
+  {"name": "v4.0", "vers": "4.0",
+   "check_args": "-i 100 generic/604",
+   "patches": "sunrpc-decode-header-leave-call-encode-to-caller.patch diag-604-mount-umount-printk.patch",
+   "xfstests_patches": "0001-common-reflink-reap-_compare_range-readers.patch"},
+  {"name": "krb5p", "vers": "4.2", "sec": "krb5p",
+   "check_args": "-i 100 generic/604",
+   "patches": "sunrpc-decode-header-leave-call-encode-to-caller.patch diag-604-mount-umount-printk.patch",
+   "xfstests_patches": "0001-common-reflink-reap-_compare_range-readers.patch"},
+  {"name": "delegations-on", "vers": "4.2",
+   "check_args": "-i 100 generic/604",
+   "patches": "sunrpc-decode-header-leave-call-encode-to-caller.patch diag-604-mount-umount-printk.patch",
+   "xfstests_patches": "0001-common-reflink-reap-_compare_range-readers.patch"}
+]}
