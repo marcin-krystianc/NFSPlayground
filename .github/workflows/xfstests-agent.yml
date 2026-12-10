@@ -1,0 +1,73 @@
+name: NFS xfstests (agent)
+
+# Targeted xfstests runs for the debugging loop in agentic-workflow/ (kept
+# outside the repository). Runs on a push to an agent/ branch. The legs come
+# from .github/agent-ci.json in the pushed commit, so the agent can run one
+# test on one configuration instead of the full xfstests-uml.yml matrix.
+#
+# agent-ci.json:
+#   {"legs": [{"name": "delegations-on", "vers": "4.2",
+#              "check_args": "-i 20 generic/258",
+#              "patches": "sunrpc-decode-header-leave-call-encode-to-caller.patch",
+#              "xfstests_patches": "0001-common-reflink-reap-_compare_range-readers.patch"}]}
+#
+# Nothing is applied implicitly: unlike xfstests-uml.yml there is no
+# KERNEL_PATCHES or XFSTESTS_PATCHES, so each leg lists every patch it needs.
+# A field a leg leaves out takes the default below. "name" must be unique.
+
+on:
+  push:
+    branches: ['agent/**']
+
+permissions:
+  contents: read
+
+# One agent run at a time. A newer push waits for the running one.
+concurrency:
+  group: xfstests-agent
+  cancel-in-progress: false
+
+env:
+  STABLE_URL: https://github.com/gregkh/linux.git
+  NFSD_URL: https://github.com/chucklever/linux.git
+
+jobs:
+  plan:
+    runs-on: ubuntu-24.04
+    outputs:
+      legs: ${{ steps.read.outputs.legs }}
+    steps:
+      - uses: actions/checkout@v4
+      # No request file means nothing to run, as on agent/base.
+      - id: read
+        run: |
+          f=.github/agent-ci.json
+          if [ -f "$f" ]; then legs=$(jq -c '.legs' "$f"); else legs='[]'; fi
+          echo "legs=${legs}" >> "$GITHUB_OUTPUT"
+
+  xfstests:
+    needs: plan
+    if: needs.plan.outputs.legs != '[]'
+    name: xfstests (agent, ${{ matrix.leg.name }})
+    runs-on: ubuntu-24.04
+    timeout-minutes: 350
+    strategy:
+      fail-fast: false
+      max-parallel: 3
+      matrix:
+        leg: ${{ fromJSON(needs.plan.outputs.legs) }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: ./.github/actions/xfstests-uml
+        with:
+          linux_ref: ${{ matrix.leg.linux_ref || 'nfsd-testing' }}
+          linux_url: ${{ startsWith(matrix.leg.linux_ref || 'nfsd-testing', 'nfsd-') && env.NFSD_URL || env.STABLE_URL }}
+          nfs_vers: ${{ matrix.leg.vers }}
+          nfs_opts: ${{ matrix.leg.opts }}
+          nfs_sec: ${{ matrix.leg.sec }}
+          nfs_delegations: ${{ matrix.leg.delegations || 'on' }}
+          patches: ${{ matrix.leg.patches }}
+          xfstests_patches: ${{ matrix.leg.xfstests_patches }}
+          check_args: ${{ matrix.leg.check_args || '-g quick' }}
+          trace_events: ${{ matrix.leg.trace_events }}
+          artifact: agent-${{ matrix.leg.name }}
