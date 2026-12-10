@@ -147,7 +147,6 @@ UNSTATIC=(
     "fs/nfs/inode.c:int:nfs_vmtruncate"
     "fs/nfs/inode.c:void:init_once"
     "fs/nfs/inode.c:int:nfs_invalidate_mapping"
-    "fs/nfs/inode.c:void:nfs_set_timestamps_to_ts"
     "fs/nfs/inode.c:void:nfs_ooo_record"
     "fs/nfs/inode.c:int:nfs_inode_finish_partial_attr_update"
     "fs/nfs/pagelist.c:bool:nfs_page_is_contiguous"

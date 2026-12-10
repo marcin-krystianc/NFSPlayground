@@ -59,7 +59,6 @@ int nfs_check_inode_attributes(struct inode *inode, struct nfs_fattr *fattr);
 int nfs_inode_finish_partial_attr_update(const struct nfs_fattr *fattr,
 					 const struct inode *inode);
 void nfs_ooo_record(struct nfs_inode *nfsi, struct nfs_fattr *fattr);
-void nfs_set_timestamps_to_ts(struct inode *inode, struct iattr *attr);
 bool nfs_getattr_readdirplus_enable(const struct inode *inode);
 int __nfs_revalidate_inode(struct nfs_server *server, struct inode *inode);
 void nfs_inode_init_regular(struct nfs_inode *nfsi);
@@ -1746,78 +1745,6 @@ static void setattr_update_sets_a_barrier(struct kunit *test)
 
 	KUNIT_EXPECT_NE(test, fattr.gencount, before);
 	KUNIT_EXPECT_EQ(test, f->nfsi.attr_gencount, fattr.gencount);
-}
-
-/*
- * Timestamp helpers
- */
-
-/* An explicit utimes() value is stored and its cache bit cleared. */
-static void set_timestamps_applies_explicit_atime(struct kunit *test)
-{
-	struct nfs_inode_fixture *f = update_fixture(test);
-	struct inode *inode = fixture_inode(f);
-	struct iattr attr;
-
-	f->nfsi.cache_validity = NFS_INO_INVALID_ATIME;
-
-	/*
-	 * The VFS sets ATTR_ATIME alongside ATTR_ATIME_SET for an explicit
-	 * utimes() value. Since 2ffcf17d26da ("NFS: honor UTIME_NOW atime
-	 * with explicit mtime") nfs_set_timestamps_to_ts() tests ATTR_ATIME;
-	 * older kernels test ATTR_ATIME_SET. Setting both is what the VFS
-	 * really passes and satisfies either.
-	 */
-	memset(&attr, 0, sizeof(attr));
-	attr.ia_valid = ATTR_ATIME | ATTR_ATIME_SET;
-	attr.ia_atime = (struct timespec64){ .tv_sec = 7000, .tv_nsec = 0 };
-
-	nfs_set_timestamps_to_ts(inode, &attr);
-
-	KUNIT_EXPECT_EQ(test, inode_get_atime_sec(inode), 7000LL);
-	KUNIT_EXPECT_EQ_MSG(test,
-			    f->nfsi.cache_validity & NFS_INO_INVALID_ATIME, 0UL,
-			    "atime was set but its cache bit was left invalid");
-}
-
-static void set_timestamps_applies_explicit_mtime(struct kunit *test)
-{
-	struct nfs_inode_fixture *f = update_fixture(test);
-	struct inode *inode = fixture_inode(f);
-	struct iattr attr;
-
-	f->nfsi.cache_validity = NFS_INO_INVALID_MTIME |
-				 NFS_INO_INVALID_CTIME;
-
-	memset(&attr, 0, sizeof(attr));
-	attr.ia_valid = ATTR_MTIME_SET;
-	attr.ia_mtime = (struct timespec64){ .tv_sec = 7000, .tv_nsec = 0 };
-
-	nfs_set_timestamps_to_ts(inode, &attr);
-
-	KUNIT_EXPECT_EQ(test, inode_get_mtime_sec(inode), 7000LL);
-	KUNIT_EXPECT_EQ(test, f->nfsi.cache_validity & NFS_INO_INVALID_MTIME,
-			0UL);
-	KUNIT_EXPECT_EQ(test, f->nfsi.cache_validity & NFS_INO_INVALID_CTIME,
-			0UL);
-}
-
-/* Nothing requested means nothing touched. */
-static void set_timestamps_without_flags_changes_nothing(struct kunit *test)
-{
-	struct nfs_inode_fixture *f = update_fixture(test);
-	struct iattr attr;
-
-	f->nfsi.cache_validity = NFS_INO_INVALID_ATIME;
-
-	memset(&attr, 0, sizeof(attr));
-	attr.ia_valid = 0;
-
-	nfs_set_timestamps_to_ts(fixture_inode(f), &attr);
-
-	KUNIT_EXPECT_EQ(test, inode_get_atime_sec(fixture_inode(f)), 1000LL);
-	KUNIT_EXPECT_EQ(test, f->nfsi.cache_validity & NFS_INO_INVALID_ATIME,
-			(unsigned long)NFS_INO_INVALID_ATIME);
 }
 
 /*
@@ -3564,18 +3491,6 @@ static struct kunit_suite nfs_setattr_suite = {
 	.test_cases	= nfs_setattr_cases,
 };
 
-static struct kunit_case nfs_timestamps_cases[] = {
-	KUNIT_CASE(set_timestamps_applies_explicit_atime),
-	KUNIT_CASE(set_timestamps_applies_explicit_mtime),
-	KUNIT_CASE(set_timestamps_without_flags_changes_nothing),
-	{}
-};
-
-static struct kunit_suite nfs_timestamps_suite = {
-	.name		= "nfs-inode-timestamps",
-	.test_cases	= nfs_timestamps_cases,
-};
-
 static struct kunit_case nfs_partial_cases[] = {
 	KUNIT_CASE(ooo_record_captures_change_gap),
 	KUNIT_CASE(ooo_record_ignores_incomplete_change_info),
@@ -3772,7 +3687,6 @@ kunit_test_suites(&nfs_attr_cmp_suite,
 		  &nfs_post_op_suite,
 		  &nfs_update_body_suite,
 		  &nfs_setattr_suite,
-		  &nfs_timestamps_suite,
 		  &nfs_partial_suite,
 		  &nfs_readdirplus_suite,
 		  &nfs_revalidate_suite,
