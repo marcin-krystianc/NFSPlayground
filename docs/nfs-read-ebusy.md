@@ -299,7 +299,7 @@ the loop.
 | run | kernel | failed | invalidations that hit `-EBUSY` |
 |---|---|---|---|
 | A | `bed1fe552`, windows | 6 of 40, each a buffered read `Device or resource busy` | not counted |
-| C | `bed1fe552` + fix, no windows | 0 of 40 | not counted |
+| C | `bed1fe552` + unbounded retry, no windows | 0 of 40 | not counted |
 | D | `bed1fe552` + unbounded retry, windows | 0 of 40 | 33, each succeeded on the first retry (30 with `i_rwsem` held by some task, 3 without) |
 | E | `bed1fe552` + fix, windows, `-i 100` | 0 of 100 | 75, each succeeded on the first retry; none reached the bound |
 | F | `bed1fe552` + fix, no windows | 0 of 40 | 55: 53 from `nfs_file_write()`, 2 via `nfs_revalidate_mapping()`; each succeeded on the first retry |
@@ -312,13 +312,18 @@ dropped the `-EBUSY` after one pass, so on the write path the fix adds one
 sync per such event in these runs, while readers wait on
 `NFS_INO_INVALIDATING`. No run measured writer latency without the fix.
 
+Each retry runs the whole `nfs_sync_mapping()`. If the failing folio is
+always a clean one with an uncommitted request, `nfs_commit_inode(inode,
+FLUSH_SYNC)` alone would be cheaper. Not tried.
+
 When the bound is reached the caller gets `-EBUSY`, as before the fix.
 `nfs_clear_invalid_mapping()` has already cleared `NFS_INO_INVALID_DATA`
 before the call and does not set it again, so the cache that failed
 to invalidate stays marked valid. That is unchanged by the fix.
 
-Run C alone shows little: without the windows the unfixed kernel also passes
-most runs. CI ran `02b8b9287`. `bed1fe552` is 4 commits ahead of it, none
+Runs C, F and G show little about the fix: without the windows the unfixed
+kernel also passes most runs. The evidence for the fix is A against E. All
+local runs used a single-CPU UML kernel (`CPUs=1` in `dmesg`). CI ran `02b8b9287`. `bed1fe552` is 4 commits ahead of it, none
 touching `fs/nfs/`, `mm/truncate.c` or `mm/filemap.c` (GitHub compare).
 
 ## Status

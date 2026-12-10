@@ -48,9 +48,11 @@ off), counting retries with a pr_info():
   after the NFS_INO_INVALIDATING wait in nfs_vm_page_mkwrite(), the
   unpatched kernel failed 6 of 40 runs. With this patch, 0 of 100
   failed; 75 invalidations retried, each succeeding on the first retry.
-- Without the delays, NFSv4.2 and NFSv3, 40 runs each: 0 failures;
-  148 of 151 retries came from nfs_file_write(), all succeeding on the
-  first retry.
+- Without the delays, NFSv4.2 and NFSv3, 40 runs each: 0 failures,
+  which the unpatched kernel also usually gets; 148 of 151 retries came
+  from nfs_file_write(), all succeeding on the first retry.
+
+The UML kernel had one CPU.
 
 No retry needed more than one pass, so three leaves a margin.
 

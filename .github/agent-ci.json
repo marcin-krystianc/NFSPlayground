@@ -1,0 +1,19 @@
+{
+ "legs": [
+  {
+   "name": "v3",
+   "vers": "3",
+   "patches": "sunrpc-decode-header-leave-call-encode-to-caller.patch nfs-retry-invalidate-on-ebusy.patch",
+   "xfstests_patches": "0001-common-reflink-reap-_compare_range-readers.patch",
+   "check_args": "-i 100 generic/095"
+  },
+  {
+   "name": "delegations-off",
+   "vers": "4.2",
+   "delegations": "off",
+   "patches": "sunrpc-decode-header-leave-call-encode-to-caller.patch nfs-retry-invalidate-on-ebusy.patch",
+   "xfstests_patches": "0001-common-reflink-reap-_compare_range-readers.patch",
+   "check_args": "-i 100 generic/095"
+  }
+ ]
+}
