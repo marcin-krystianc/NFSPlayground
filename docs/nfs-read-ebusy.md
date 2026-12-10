@@ -276,10 +276,12 @@ nfsd-testing `bed1fe552`.
 Which folio fails the release: `invalidate_inode_pages2_range()` waits for
 writeback (`mm/truncate.c:775`), and `folio_unmap_invalidate()` launders a
 dirty folio through `nfs_launder_folio()` -> `nfs_wb_folio()` before it calls
-`filemap_release_folio()`. So the release fails on a clean folio whose request
-is written but not yet committed. `nfs_sync_mapping()` commits everything
-first, so the folio was dirtied and written back again after that sync. Which
-`generic/095` writer does this is not established.
+`filemap_release_folio()`. From that code, the release can fail only on a
+clean folio whose request is written but not yet committed. This is an
+inference: what was measured is only that the `release_folio` branch fires.
+`nfs_sync_mapping()` commits everything first, so the folio was dirtied and
+written back again after that sync. Which `generic/095` writer does this is
+not established.
 
 Why the retry is bounded: read and splice hold `inode->i_rwsem` shared
 (`nfs_start_io_read()`, `fs/nfs/io.c`), which keeps buffered writers out.
@@ -300,6 +302,20 @@ the loop.
 | C | `bed1fe552` + fix, no windows | 0 of 40 | not counted |
 | D | `bed1fe552` + unbounded retry, windows | 0 of 40 | 33, each succeeded on the first retry (30 with `i_rwsem` held by some task, 3 without) |
 | E | `bed1fe552` + fix, windows, `-i 100` | 0 of 100 | 75, each succeeded on the first retry; none reached the bound |
+| F | `bed1fe552` + fix, no windows | 0 of 40 | 55: 53 from `nfs_file_write()`, 2 via `nfs_revalidate_mapping()`; each succeeded on the first retry |
+| G | as F, `NFS_VERS=3` | 0 of 40 | 96: 95 from `nfs_file_write()`, 1 via `nfs_revalidate_mapping()`; each succeeded on the first retry |
+
+F and G logged the caller (`_RET_IP_` of `nfs_clear_invalid_mapping()`) and
+the time of the whole call, first sync included: median 6.2 ms, max 55 ms in
+F; median 5.1 ms, max 105.6 ms in G. Before the fix, `nfs_file_write()`
+dropped the `-EBUSY` after one pass, so on the write path the fix adds one
+sync per such event in these runs, while readers wait on
+`NFS_INO_INVALIDATING`. No run measured writer latency without the fix.
+
+When the bound is reached the caller gets `-EBUSY`, as before the fix.
+`nfs_clear_invalid_mapping()` has already cleared `NFS_INO_INVALID_DATA`
+before the call and does not set it again, so the cache that failed
+to invalidate stays marked valid. That is unchanged by the fix.
 
 Run C alone shows little: without the windows the unfixed kernel also passes
 most runs. CI ran `02b8b9287`. `bed1fe552` is 4 commits ahead of it, none

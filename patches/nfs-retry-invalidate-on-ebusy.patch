@@ -28,7 +28,8 @@ after that sync.
 [FIX]
 In nfs_invalidate_mapping(), when invalidate_inode_pages2() returns
 -EBUSY for a regular file, sync the mapping again and retry, at most
-three times.
+three times. If the last try still fails, the caller gets -EBUSY as
+before.
 
 The bound matters because not every caller excludes writers. Read and
 splice hold i_rwsem shared, which keeps buffered writers out, but
@@ -37,9 +38,21 @@ without i_rwsem, and nfs_write_begin() does not wait for
 NFS_INO_INVALIDATING. An unbounded loop there could hold
 NFS_INO_INVALIDATING for as long as other tasks keep writing.
 
-With two msleep() calls widening the race, 40 runs of generic/095
-under UML had 33 invalidations that failed with -EBUSY. Each succeeded
-on the first retry.
+nfs_file_write() ignores the result, so for it the change is up to
+three more syncs while readers wait on NFS_INO_INVALIDATING.
+
+Tested with generic/095 under UML (knfsd on loopback, delegations
+off), counting retries with a pr_info():
+
+- With msleep(2) between the sync and the invalidation, and msleep(1)
+  after the NFS_INO_INVALIDATING wait in nfs_vm_page_mkwrite(), the
+  unpatched kernel failed 6 of 40 runs. With this patch, 0 of 100
+  failed; 75 invalidations retried, each succeeding on the first retry.
+- Without the delays, NFSv4.2 and NFSv3, 40 runs each: 0 failures;
+  148 of 151 retries came from nfs_file_write(), all succeeding on the
+  first retry.
+
+No retry needed more than one pass, so three leaves a margin.
 
 nfs_release_folio() is left alone: making it wait again would bring
 back the deadlock that cce0be6eb497 fixed.

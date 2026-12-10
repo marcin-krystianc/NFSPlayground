@@ -114,7 +114,7 @@ Bugs found here that are still unfixed are tracked in [TODO.md](TODO.md).
   listed in TODO.md. Plus candidate fixes:
   - `xfstests-uml.yml` applies
     `sunrpc-decode-header-leave-call-encode-to-caller.patch` to every leg,
-    through `KERNEL_PATCHES`. Its `generic-095-x300` leg also applies
+    through `KERNEL_PATCHES`. Its `generic-095-x300-fix` leg also applies
     `nfs-retry-invalidate-on-ebusy.patch`, a client fix for the generic/095
     `EBUSY` read (TODO.md item 4). Its `krb5i` leg also applies
     `sunrpc-resend-after-rejected-reply.patch`, a client fix for

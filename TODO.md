@@ -33,20 +33,21 @@ Before sending:
 applied in CI. Fixes the `test-118: Directory not empty` cleanup failure.
 Before sending: add `Signed-off-by`.
 
-## Issues found, no patch
-
 ### 4. read() returns EBUSY on NFS
 
 `docs/nfs-read-ebusy.md`. `nfs_file_read()` propagates an
 `invalidate_inode_pages2()` failure that `nfs_file_write()` ignores.
 Triggered by `cce0be6eb497`. Precedent: `874f946376de`.
-Candidate fix: `patches/nfs-retry-invalidate-on-ebusy.patch`, applied in
-`coverage.yml` and on the `generic-095-x300` leg of `xfstests-uml.yml`.
-It retries the invalidation after another sync.
+Candidate fix, not ready to send:
+`patches/nfs-retry-invalidate-on-ebusy.patch`, applied in `coverage.yml` and
+on the `generic-095-x300-fix` leg of `xfstests-uml.yml`. It retries the
+invalidation after another sync.
 
 - Report to linux-nfs with the reproducer.
 - Move the instrumentation from the VM (`~/gssdbg/ebusy-probes.diff`) into
   the repo.
+
+## Issues found, no patch
 
 ### 5. nfs/001 under krb5i and krb5p
 
