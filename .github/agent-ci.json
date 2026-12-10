@@ -1,0 +1,38 @@
+{
+  "legs": [
+    {
+      "name": "delegations-on",
+      "vers": "4.2",
+      "check_args": "-i 3 nfs/001",
+      "patches": "sunrpc-decode-header-leave-call-encode-to-caller.patch",
+      "xfstests_patches": "0001-common-reflink-reap-_compare_range-readers.patch",
+      "trace_events": "nfs4:nfs4_set_acl nfs4:nfs4_get_acl rpcgss:rpcgss_verify_mic rpcgss:rpcgss_unwrap_failed rpcgss:rpcgss_svc_unwrap_failed rpcgss:rpcgss_svc_mic rpcgss:rpcgss_svc_unwrap"
+    },
+    {
+      "name": "krb5i",
+      "vers": "4.2",
+      "sec": "krb5i",
+      "check_args": "-i 3 nfs/001",
+      "patches": "sunrpc-decode-header-leave-call-encode-to-caller.patch sunrpc-resend-after-rejected-reply.patch",
+      "xfstests_patches": "0001-common-reflink-reap-_compare_range-readers.patch",
+      "trace_events": "nfs4:nfs4_set_acl nfs4:nfs4_get_acl rpcgss:rpcgss_verify_mic rpcgss:rpcgss_unwrap_failed rpcgss:rpcgss_svc_unwrap_failed rpcgss:rpcgss_svc_mic rpcgss:rpcgss_svc_unwrap"
+    },
+    {
+      "name": "krb5p",
+      "vers": "4.2",
+      "sec": "krb5p",
+      "check_args": "-i 3 nfs/001",
+      "patches": "sunrpc-decode-header-leave-call-encode-to-caller.patch",
+      "xfstests_patches": "0001-common-reflink-reap-_compare_range-readers.patch",
+      "trace_events": "nfs4:nfs4_set_acl nfs4:nfs4_get_acl rpcgss:rpcgss_verify_mic rpcgss:rpcgss_unwrap_failed rpcgss:rpcgss_svc_unwrap_failed rpcgss:rpcgss_svc_mic rpcgss:rpcgss_svc_unwrap"
+    },
+    {
+      "name": "v4.0",
+      "vers": "4.0",
+      "check_args": "-i 3 nfs/001",
+      "patches": "sunrpc-decode-header-leave-call-encode-to-caller.patch",
+      "xfstests_patches": "0001-common-reflink-reap-_compare_range-readers.patch",
+      "trace_events": "nfs4:nfs4_set_acl nfs4:nfs4_get_acl rpcgss:rpcgss_verify_mic rpcgss:rpcgss_unwrap_failed rpcgss:rpcgss_svc_unwrap_failed rpcgss:rpcgss_svc_mic rpcgss:rpcgss_svc_unwrap"
+    }
+  ]
+}

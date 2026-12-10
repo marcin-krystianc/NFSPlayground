@@ -72,7 +72,7 @@ runs:
 
     # The kernel build, xfstests' own build and runtime, the NFS server
     # userspace the guest runs from the host, the KDC for the krb5 variants,
-    # and lcov for coverage.
+    # nfs4-acl-tools for nfs/001, and lcov for coverage.
     - name: Install dependencies
       shell: bash
       run: |
@@ -85,7 +85,7 @@ runs:
           xfslibs-dev xfsprogs e2fsprogs attr acl quota \
           gawk psmisc procps python3 uuid-runtime fio dbench dump \
           libcap-dev liburing-dev lcov \
-          krb5-kdc krb5-admin-server krb5-user
+          krb5-kdc krb5-admin-server krb5-user nfs4-acl-tools
 
     - name: Check out the kernel tree
       uses: ./.github/actions/linux-tree
