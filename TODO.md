@@ -55,8 +55,9 @@ Setting a large NFSv4 ACL fails with `EINVAL`, per
 ## Known upstream, excluded
 
 The reason is in `scripts/xfstests-exclude`.
+`scripts/xfstests-exclude-v3`.
 
-- generic/444: NFSv3 MKDIR cannot carry an ACL.
+- generic/444, v3 legs only: NFSv3 MKDIR cannot carry an ACL. On the v4 legs
 
 ## Candidate fixes, not sent
 
