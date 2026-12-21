@@ -54,5 +54,7 @@ generic/634
 # filesystems apply the inherited ACL during mkdir and keep the bit, which
 # is what the test expects. An NFSv3 protocol limitation: MKDIR cannot carry
 # an ACL, so the server cannot tell this SETACL belongs to the create.
-# Reproduced by hand on master with vers=3.
+# Reproduced by hand on master with vers=3. Not needed on the v4 legs: the
+# NFSv4 client has no POSIX ACL support, so _require_acls skips the test
+# there ("ACLs not supported by this filesystem type: nfs").
 generic/444
