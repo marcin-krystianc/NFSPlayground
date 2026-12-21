@@ -54,12 +54,14 @@ Setting a large NFSv4 ACL fails with `EINVAL`, per
 
 ## Known upstream, excluded
 
-Reasons for both are in `scripts/xfstests-exclude`.
+Reasons are in `scripts/xfstests-exclude` and, for the v3 legs only,
+`scripts/xfstests-exclude-v3`.
 
 - generic/258, generic/634: timestamps lost under an NFSv4.2 delegation. Jeff
   Layton's backdated-timestamp series covers 258; 634's future dates stay
   clamped.
-- generic/444: NFSv3 MKDIR cannot carry an ACL.
+- generic/444, v3 legs only: NFSv3 MKDIR cannot carry an ACL. On the v4 legs
+  it is not run, since NFSv4 has no POSIX ACLs here ("ACLs not supported").
 
 ## CI and harness
 
