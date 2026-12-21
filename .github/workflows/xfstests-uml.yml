@@ -52,8 +52,9 @@ jobs:
       # since it is part of the artifact name.
       #
       # The candidate fixes in patches/ belong to the configuration each one
-      # concerns, so krb5i names its own; every other cfg tests the tree
-      # with KERNEL_PATCHES only. "patches" applies on every ref.
+      # concerns, so krb5i and generic-095-x300-fix name their own; every
+      # other cfg tests the tree with KERNEL_PATCHES only. "patches" applies
+      # on every ref.
       matrix:
         # master lacks the krb5i reply-page fix that nfsd-testing and
         # nfsd-next carry. Its krb5i leg needs
@@ -88,6 +89,12 @@ jobs:
             vers: '4.2'
             delegations: 'off'
             check_args: '-i 300 generic/095'
+          # The same with the candidate fix, to compare against the leg above.
+          - name: generic-095-x300-fix
+            vers: '4.2'
+            delegations: 'off'
+            check_args: '-i 300 generic/095'
+            patches: nfs-retry-invalidate-on-ebusy.patch
 
     steps:
       - uses: actions/checkout@v4

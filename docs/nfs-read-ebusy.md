@@ -4,7 +4,8 @@ A buffered `read()` on an NFS mount fails with `EBUSY` while the same file is
 being written concurrently. In xfstests it shows up as an intermittent
 `generic/095` failure. The cause is in the NFS client: a transient failure to
 invalidate the page cache is returned to `read(2)` instead of being retried.
-There is no patch yet. This file is the analysis and the reproducer.
+This file is the analysis, the reproducer and the candidate fix,
+`patches/nfs-retry-invalidate-on-ebusy.patch`.
 
 Code references are upstream master `4982d3552` (v7.3-rc3). Measured with
 knfsd and the NFS client in one UML kernel over loopback, NFSv4.2, `sec=sys`,
@@ -264,8 +265,70 @@ commit of the offending folios synchronously in a context where that is safe,
 which reclaim is not and a `read(2)` is. This is an assessment, not something
 upstream has proposed.
 
+## The candidate fix
+
+`patches/nfs-retry-invalidate-on-ebusy.patch` changes
+`nfs_invalidate_mapping()`: when `invalidate_inode_pages2()` returns `-EBUSY`
+for a regular file, it calls `nfs_sync_mapping()` again and retries, at most
+three times. `nfs_release_folio()` is unchanged. Code references below are
+nfsd-testing `bed1fe552`.
+
+Which folio fails the release: `invalidate_inode_pages2_range()` waits for
+writeback (`mm/truncate.c:775`), and `folio_unmap_invalidate()` launders a
+dirty folio through `nfs_launder_folio()` -> `nfs_wb_folio()` before it calls
+`filemap_release_folio()`. From that code, the release can fail only on a
+clean folio whose request is written but not yet committed. This is an
+inference: what was measured is only that the `release_folio` branch fires.
+`nfs_sync_mapping()` commits everything first, so the folio was dirtied and
+written back again after that sync. Which `generic/095` writer does this is
+not established.
+
+Why the retry is bounded: read and splice hold `inode->i_rwsem` shared
+(`nfs_start_io_read()`, `fs/nfs/io.c`), which keeps buffered writers out.
+`nfs_file_write()` calls `nfs_clear_invalid_mapping()` at `fs/nfs/file.c:775`,
+before `nfs_start_io_write()` at `:778`; `nfs_file_mmap_prepare()` (`:234`) and
+`do_setlk()` (`:930`) also call in without `i_rwsem`. `nfs_write_begin()` does
+not wait for `NFS_INO_INVALIDATING`. On those paths other tasks can keep
+writing, and an unbounded loop would hold `NFS_INO_INVALIDATING`, and so stall
+readers and mmap write faults on the inode, for as long as they do.
+
+Tested under UML, `NFS_DELEGATIONS=0`, `-i 40 generic/095` unless stated. "Windows" means
+the two `msleep()` calls above. Retries were counted with a `pr_info()` in
+the loop.
+
+| run | kernel | failed | invalidations that hit `-EBUSY` |
+|---|---|---|---|
+| A | `bed1fe552`, windows | 6 of 40, each a buffered read `Device or resource busy` | not counted |
+| C | `bed1fe552` + unbounded retry, no windows | 0 of 40 | not counted |
+| D | `bed1fe552` + unbounded retry, windows | 0 of 40 | 33, each succeeded on the first retry (30 with `i_rwsem` held by some task, 3 without) |
+| E | `bed1fe552` + fix, windows, `-i 100` | 0 of 100 | 75, each succeeded on the first retry; none reached the bound |
+| F | `bed1fe552` + fix, no windows | 0 of 40 | 55: 53 from `nfs_file_write()`, 2 via `nfs_revalidate_mapping()`; each succeeded on the first retry |
+| G | as F, `NFS_VERS=3` | 0 of 40 | 96: 95 from `nfs_file_write()`, 1 via `nfs_revalidate_mapping()`; each succeeded on the first retry |
+
+F and G logged the caller (`_RET_IP_` of `nfs_clear_invalid_mapping()`) and
+the time of the whole call, first sync included: median 6.2 ms, max 55 ms in
+F; median 5.1 ms, max 105.6 ms in G. Before the fix, `nfs_file_write()`
+dropped the `-EBUSY` after one pass, so on the write path the fix adds one
+sync per such event in these runs, while readers wait on
+`NFS_INO_INVALIDATING`. No run measured writer latency without the fix.
+
+Each retry runs the whole `nfs_sync_mapping()`. If the failing folio is
+always a clean one with an uncommitted request, `nfs_commit_inode(inode,
+FLUSH_SYNC)` alone would be cheaper. Not tried.
+
+When the bound is reached the caller gets `-EBUSY`, as before the fix.
+`nfs_clear_invalid_mapping()` has already cleared `NFS_INO_INVALID_DATA`
+before the call and does not set it again, so the cache that failed
+to invalidate stays marked valid. That is unchanged by the fix.
+
+Runs C, F and G show little about the fix: without the windows the unfixed
+kernel also passes most runs. The evidence for the fix is A against E. All
+local runs used a single-CPU UML kernel (`CPUs=1` in `dmesg`). CI ran `02b8b9287`. `bed1fe552` is 4 commits ahead of it, none
+touching `fs/nfs/`, `mm/truncate.c` or `mm/filemap.c` (GitHub compare).
+
 ## Status
 
-Not reported upstream. The CI legs that hit it are the NFSv4.2 ones;
-`generic/095` is in `-g quick` and in no exclude file, so every variant runs
-it and any of them can flake.
+Not reported upstream. The fix is not sent. CI has hit it on NFSv4.2 legs
+and, in nightly run 48260384531, on the v3 leg. `generic/095` is in
+`-g quick` and in no exclude file, so every variant runs it and any of them
+can flake.
