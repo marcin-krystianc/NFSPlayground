@@ -1,5 +1,5 @@
 From: Marcin Krystianc <marcin.krystianc@gmail.com>
-Subject: [PATCH] SUNRPC: resend a request whose reply asked for a retry
+Subject: [PATCH RESEND] SUNRPC: resend a request whose reply asked for a retry
 
 [BUG]
 xfstests generic/761 fails over NFSv4 with sec=krb5i. write() on an

@@ -1,5 +1,5 @@
 From: Marcin Krystianc <marcin.krystianc@gmail.com>
-Subject: [PATCH] SUNRPC: remove redundant tk_action updates in rpc_decode_header()
+Subject: [PATCH RESEND] SUNRPC: remove redundant tk_action updates in rpc_decode_header()
 
 rpc_decode_header() sets tk_action to call_encode before it returns
 -EAGAIN, on the out_garbage path and for AUTH_BADCRED or AUTH_BADVERF.
