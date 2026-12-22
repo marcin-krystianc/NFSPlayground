@@ -32,10 +32,8 @@ env:
   XFSTESTS_PATCHES: >-
     0001-common-reflink-reap-_compare_range-readers.patch
   # Applied to the kernel on every entry, before the entry's own patches.
-  # The SUNRPC cleanup has no functional change and is carried so every
-  # configuration exercises it. The NFS and nfsd delegated-timestamp fixes
-  # keep explicit times set under a timestamp delegation (generic/258 and
-  # generic/634 with delegations on); they change nothing without one.
+  # A cleanup with no functional change, carried so every configuration
+  # exercises it.
   KERNEL_PATCHES: >-
     sunrpc-decode-header-leave-call-encode-to-caller.patch
     nfs-send-explicit-times-in-setattr-under-timestamp-delegation.patch
@@ -55,9 +53,9 @@ jobs:
       # empty, so each cfg states only what differs. "name" must be unique,
       # since it is part of the artifact name.
       #
-      # A candidate fix that concerns one configuration goes in that cfg's
-      # "patches", as krb5i's does; one that concerns several goes in
-      # KERNEL_PATCHES. "patches" applies on every ref.
+      # The candidate fixes in patches/ belong to the configuration each one
+      # concerns, so krb5i names its own; every other cfg tests the tree
+      # with KERNEL_PATCHES only. "patches" applies on every ref.
       matrix:
         # master lacks the krb5i reply-page fix that nfsd-testing and
         # nfsd-next carry. Its krb5i leg needs
