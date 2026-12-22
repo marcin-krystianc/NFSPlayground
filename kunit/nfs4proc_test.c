@@ -37,6 +37,11 @@
 #include "nfs4session.h"
 #include "delegation.h"
 
+/* Newer kernels dropped FMODE_EXEC; NFS keeps the bit as NFS_FMODE_EXEC. */
+#ifndef NFS_FMODE_EXEC
+#define NFS_FMODE_EXEC FMODE_EXEC
+#endif
+
 MODULE_IMPORT_NS(EXPORTED_FOR_KUNIT_TESTING);
 
 /* Private to nfs4proc.c; un-staticed by scripts/kunit/run-nfs-kunit.sh. */
@@ -336,22 +341,22 @@ static void fmode_maps_to_share_access(struct kunit *test)
 static void fmode_without_read_or_write_has_no_share_access(struct kunit *test)
 {
 	KUNIT_EXPECT_EQ(test, nfs4_fmode_to_share_access(0), 0);
-	KUNIT_EXPECT_EQ_MSG(test, nfs4_fmode_to_share_access(FMODE_EXEC), 0,
+	KUNIT_EXPECT_EQ_MSG(test, nfs4_fmode_to_share_access(NFS_FMODE_EXEC), 0,
 			    "exec alone claimed share access");
 }
 
 /* The access mode keeps exec; the open mode converts it to a read. */
 static void exec_becomes_read_in_the_open_mode_only(struct kunit *test)
 {
-	struct nfs_open_context ctx = { .mode = FMODE_EXEC };
+	struct nfs_open_context ctx = { .mode = NFS_FMODE_EXEC };
 
-	KUNIT_EXPECT_EQ(test, _nfs4_ctx_to_accessmode(&ctx), FMODE_EXEC);
+	KUNIT_EXPECT_EQ(test, _nfs4_ctx_to_accessmode(&ctx), NFS_FMODE_EXEC);
 	KUNIT_EXPECT_EQ(test, _nfs4_ctx_to_openmode(&ctx), FMODE_READ);
 }
 
 static void open_mode_keeps_read_and_write_alongside_exec(struct kunit *test)
 {
-	struct nfs_open_context ctx = { .mode = FMODE_EXEC | FMODE_WRITE };
+	struct nfs_open_context ctx = { .mode = NFS_FMODE_EXEC | FMODE_WRITE };
 
 	KUNIT_EXPECT_EQ(test, _nfs4_ctx_to_openmode(&ctx),
 			FMODE_READ | FMODE_WRITE);
