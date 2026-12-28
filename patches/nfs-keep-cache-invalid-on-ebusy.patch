@@ -1,0 +1,79 @@
+From: Marcin Krystianc <marcin.krystianc@gmail.com>
+Subject: [PATCH] NFS: do not fail the caller when a folio cannot be invalidated
+
+[BUG]
+xfstests generic/095 fails intermittently over NFS. A buffered read()
+returns EBUSY while the same file is written through mmap and
+O_DIRECT:
+
+  fio: io_u error on file .../file1: Device or resource busy:
+  read offset=268288, buflen=1024
+
+[CAUSE]
+nfs_clear_invalid_mapping() clears NFS_INO_INVALID_DATA, syncs the
+mapping and calls invalidate_inode_pages2(). That returns -EBUSY for
+a folio whose request is written but not yet committed. Since commit
+cce0be6eb497 ("NFS: Fix a deadlock involving nfs_release_folio()"),
+nfs_release_folio() starts the commit but does not wait for it.
+
+Such a folio appears when, after the sync, it is dirtied through mmap
+and written back without a commit.
+
+The error reaches userspace, and NFS_INO_INVALID_DATA stays clear
+although the folio was not dropped.
+
+[FIX]
+I have considered the following ideas to solve the problem:
+
+- Wait for the commit in nfs_release_folio()
+  The folio could then be released. But that is the wait that the
+  commit named above removed to fix a deadlock.
+
+- Sync and invalidate again in nfs_invalidate_mapping(), a bounded
+  number of times
+  This does not solve the problem. It only makes the error less
+  likely: the last try can still fail, and the caller then gets
+  -EBUSY.
+
+- Set NFS_INO_INVALID_DATA again and do not fail the caller
+  This is the solution used by this patch.
+
+  When nfs_invalidate_mapping() returns -EBUSY,
+  nfs_clear_invalid_mapping() sets NFS_INO_INVALID_DATA again and
+  returns 0. The caller proceeds, and the next call to
+  nfs_clear_invalid_mapping() retries the invalidation. That call
+  syncs first, which commits the request.
+
+  The flag is still cleared before the folios are dropped. A request
+  to invalidate that arrives during the drop is not lost.
+
+  Other errors from nfs_invalidate_mapping() are returned as before,
+  and NFS_INO_INVALID_DATA stays clear after them.
+
+Fixes: cce0be6eb497 ("NFS: Fix a deadlock involving nfs_release_folio()")
+Signed-off-by: Marcin Krystianc <marcin.krystianc@gmail.com>
+---
+ fs/nfs/inode.c | 10 ++++++++++
+ 1 file changed, 10 insertions(+)
+
+diff --git a/fs/nfs/inode.c b/fs/nfs/inode.c
+index 5a682f74d..dd0cfe4b7 100644
+--- a/fs/nfs/inode.c
++++ b/fs/nfs/inode.c
+@@ -1578,6 +1578,16 @@ int nfs_clear_invalid_mapping(struct address_space *mapping)
+ 	trace_nfs_invalidate_mapping_enter(inode);
+ 	ret = nfs_invalidate_mapping(inode, mapping);
+ 	trace_nfs_invalidate_mapping_exit(inode, ret);
++	if (ret == -EBUSY) {
++		/*
++		 * A folio was busy.  That is transient, so do not fail the
++		 * caller; set the flag again so the next caller retries.
++		 */
++		spin_lock(&inode->i_lock);
++		nfs_set_cache_invalid(inode, NFS_INO_INVALID_DATA);
++		spin_unlock(&inode->i_lock);
++		ret = 0;
++	}
+ 
+ 	clear_and_wake_up_bit(NFS_INO_INVALIDATING, bitlock);
+ out:

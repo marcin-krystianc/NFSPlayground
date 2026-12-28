@@ -105,9 +105,6 @@ Bugs found here that are still unfixed are tracked in [TODO.md](TODO.md).
 
 - [TODO.md](TODO.md) — the patches waiting to be sent, the bugs found so far,
   and the harness decisions each one leaves open.
-- [docs/nfs-read-ebusy.md](docs/nfs-read-ebusy.md) — a buffered `read()` on
-  NFS returning `EBUSY`, which is why generic/095 flakes. Client bug, no
-  patch yet.
 - [docs/xfstests-vs-pynfs.md](docs/xfstests-vs-pynfs.md) — what each suite
   actually tests, and where they differ.
 - `patches/` — two kinds. Two backports for the `v6.12.57` KUnit job,

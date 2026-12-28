@@ -35,16 +35,6 @@ Before sending: add `Signed-off-by`.
 
 ## Issues found, no patch
 
-### 4. read() returns EBUSY on NFS
-
-`docs/nfs-read-ebusy.md`. `nfs_file_read()` propagates an
-`invalidate_inode_pages2()` failure that `nfs_file_write()` ignores.
-Triggered by `cce0be6eb497`. Precedent: `874f946376de`.
-
-- Report to linux-nfs with the reproducer.
-- Move the instrumentation from the VM (`~/gssdbg/ebusy-probes.diff`) into
-  the repo.
-
 ### 5. nfs/001 under krb5i and krb5p
 
 Setting a large NFSv4 ACL fails with `EINVAL`, per
@@ -62,10 +52,3 @@ Reasons are in `scripts/xfstests-exclude` and, for the v3 legs only,
   clamped.
 - generic/444, v3 legs only: NFSv3 MKDIR cannot carry an ACL. On the v4 legs
   it is not run, since NFSv4 has no POSIX ACLs here ("ACLs not supported").
-
-## CI and harness
-
-### 6. generic/095 and item 4
-
-In `-g quick` and not excluded, so any NFSv4.2 leg can flake on item 4.
-Leave it, or exclude it with a link once item 4 is reported.
