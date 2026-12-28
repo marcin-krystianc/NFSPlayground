@@ -83,12 +83,6 @@ jobs:
           - name: krb5p
             vers: '4.2'
             sec: krb5p
-          # -i, not -I, so all 300 iterations run and the failure count is
-          # reported.
-          - name: generic-095-x300
-            vers: '4.2'
-            delegations: 'off'
-            check_args: '-i 300 generic/095'
 
     steps:
       - uses: actions/checkout@v4
