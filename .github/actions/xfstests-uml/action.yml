@@ -23,6 +23,9 @@ inputs:
   nfs_sec:
     description: "Mount sec= flavour, such as krb5i. Empty for sys."
     default: ''
+  nfs_export_opts:
+    description: "Extra export options for test and scratch, such as pnfs. Empty for none."
+    default: ''
   nfs_delegations:
     description: "'on' or 'off', for nfsd's delegation setting."
     default: 'on'
@@ -164,6 +167,7 @@ runs:
         NFS_VERS: ${{ inputs.nfs_vers }}
         NFS_MOUNT_OPTS: ${{ inputs.nfs_opts }}
         NFS_SEC: ${{ inputs.nfs_sec }}
+        NFS_EXPORT_OPTS: ${{ inputs.nfs_export_opts }}
         NFS_DELEGATIONS: ${{ inputs.nfs_delegations == 'on' && '1' || '0' }}
         COVERAGE: ${{ inputs.coverage == 'true' && '1' || '0' }}
         TRACE_EVENTS: ${{ inputs.trace_events }}
