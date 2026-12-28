@@ -95,8 +95,7 @@ Do this when `state/STATE.md` does not exist.
    - every entry in `scripts/xfstests-exclude`, with the reason recorded there;
    - failures and `Not run` tests from the newest completed nightly run:
      `ci.sh latest xfstests-uml.yml master`, then `ci.sh fetch <id>`;
-   - `TODO.md` items 4 (generic/095 EBUSY, `docs/nfs-read-ebusy.md`) and
-     5 (nfs/001 under krb5).
+   - `TODO.md` item 5 (nfs/001 under krb5).
 4. Write `state/STATE.md`: a table with item id, test, legs, kind, status,
    branch, last run. Status is one of `queued`, `investigating`, `patching`,
    `review`, `verifying`, `done`, `blocked`.
@@ -137,7 +136,7 @@ after every step. Record facts with their source: run id, file, line.
      `0001-common-reflink-reap-_compare_range-readers.patch`;
    - harness: edit the action, workflow or scripts directly.
    Do not add `Signed-off-by`. It is the user's certification to give. Put
-   the analysis in `docs/<topic>.md` in the style of `docs/nfs-read-ebusy.md`.
+   the analysis in `docs/<topic>.md` in the style of `docs/krb5i-reply-page-reuse.md`.
    If the patch is a backport of an upstream fix, say so and link it.
    Commit on `agent/<item id>` with a short factual message.
 6. **Review.** Start a fresh `general-purpose` subagent with the prompt in
