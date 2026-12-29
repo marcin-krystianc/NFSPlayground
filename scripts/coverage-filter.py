@@ -5,12 +5,11 @@ Keeps only records for files git tracks in the kernel tree, and names the
 test (lcov's TN:) after where the coverage came from.
 
 Tracking is the test for "product source": what else appears in a
-tracefile is the KUnit runner's copied-in test files and fixture (untracked
-copies from kunit/), and generated files under the build directories. Those
-are not code under test, and a fresh checkout of the same commit, which is
+tracefile is generated files under the build directories. Those are not
+code under test, and a fresh checkout of the same commit, which is
 what genhtml renders the merged report from, does not have them.
 
-Paths are matched after "/linux/", as in scripts/kunit/coverage-diff.py, and
+Paths are matched after "/linux/", as in scripts/coverage-diff.py, and
 the tree's own absolute path is written back, so the output points at the
 tree genhtml will read.
 

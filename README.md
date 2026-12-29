@@ -1,57 +1,89 @@
 # NFSPlayground
 
-A workbench for testing the Linux NFS client, and for understanding how VAST
-NFS — a maintained out-of-tree fork of the kernel's NFS subtrees, shipped as
-a source tarball — differs from the mainline code it replaces.
+Runs upstream [xfstests](https://git.kernel.org/pub/scm/fs/xfs/xfstests-dev.git)
+against the Linux NFS client and knfsd, for different kernel branches and
+different mount and server configurations.
 
-Two largely independent strands live here.
+Each run builds a User Mode Linux kernel from the chosen kernel ref and runs
+xfstests inside it. The NFS client and knfsd under test are that kernel's.
+No VM and no separate server machine are needed.
 
-## 1. In-kernel tests for the NFS client
-
-KUnit unit suites that run under User Mode Linux: no VM, no kernel install,
-no separate server machine. They call NFS client and SunRPC functions
-directly, with no mount and no network. End-to-end filesystem tests are
-upstream xfstests run against a UML kernel
-(`scripts/00-run-xfstests-in-uml.sh`).
-
-**This part is a proof of concept.** It is not coverage of the NFS client, and a green run is weak
-evidence. [The numbers and the named gaps](docs/kunit-nfs.md#status) are in
-the docs.
-
-- **[docs/kunit-nfs.md](docs/kunit-nfs.md)** — start here: what it is, how
-  to run it, what is and isn't covered.
-- [docs/kunit-nfs-reference.md](docs/kunit-nfs-reference.md) — implementation
-  notes: fixture mechanics, which seams make each area reachable, the
-  constraints on what can be tested this way. Read before changing a test.
+## Running locally
 
 ```sh
-scripts/fetch-sources.sh linux       # once
-scripts/kunit/run-nfs-kunit.sh
+git submodule update --init xfstests
+scripts/fetch-sources.sh                     # ./linux, default nfsd-testing
+bash scripts/00-run-xfstests-in-uml.sh -g quick
 ```
 
-Test sources are in `kunit/`; `scripts/kunit/run-nfs-kunit.sh` wires them
-into a fetched kernel tree and drives `kunit.py`. `COVERAGE=1
-scripts/kunit/run-nfs-kunit.sh` additionally produces an lcov/gcov HTML
-report ([docs/kunit-nfs.md#coverage](docs/kunit-nfs.md#coverage)); the latest
-`master` report, merged with UML xfstests coverage by
-[.github/workflows/coverage.yml](.github/workflows/coverage.yml), is published at
+Arguments are passed to xfstests' `check`. With none, the runner uses
+`-g attr -g acl -g dir`. It exits with xfstests' own status.
+
+The guest runs the host's userspace over hostfs, so xfstests' build
+dependencies, `nfs-kernel-server`, `nfs-common` and, for the krb5
+configurations, the KDC packages must be installed on the host. The
+"Install dependencies" step of
+[.github/actions/xfstests-uml/action.yml](.github/actions/xfstests-uml/action.yml)
+has the Ubuntu 24.04 package list.
+
+### Kernel ref
+
+`scripts/fetch-sources.sh` checks out `LINUX_REF` from `LINUX_URL` into
+`./linux`. `LINUX_REF` can be a branch, a tag or a commit SHA. The default is
+`nfsd-testing` from the GitHub copy of the NFSD tree
+(`https://github.com/chucklever/linux.git`).
+
+```sh
+LINUX_URL=https://github.com/gregkh/linux.git LINUX_REF=master scripts/fetch-sources.sh
+```
+
+### Configuration
+
+Environment variables of `scripts/00-run-xfstests-in-uml.sh`:
+
+| Variable | Default | Meaning |
+|---|---|---|
+| `NFS_VERS` | `4.2` | NFS version to mount: `3`, `4.0`, `4.1` or `4.2`. |
+| `NFS_MOUNT_OPTS` | empty | Extra mount options, comma-separated, such as `nconnect=4`. |
+| `NFS_SEC` | empty (`sec=sys`) | `krb5`, `krb5i` or `krb5p`. Runs a KDC in the guest. |
+| `NFS_DELEGATIONS` | `1` | `0` disables knfsd delegations in the guest. |
+| `KCONFIG_EXTRA` | empty | Extra Kconfig symbols, space-separated. |
+| `TRACE_EVENTS` | empty | tracefs events to record in the guest, written to `uml-run/trace.txt`. |
+| `EXCLUDE_FILE` | `scripts/xfstests-exclude` | Tests to skip, in `check -E` format. |
+| `EXCLUDE_FILE_EXTRA` | empty | A second exclude file for one configuration. |
+| `COVERAGE` | `0` | `1` builds with gcov and writes `coverage/xfstests-uml/coverage.info`. |
+
+The header of the script documents the rest.
+
+## CI
+
+[.github/workflows/xfstests-uml.yml](.github/workflows/xfstests-uml.yml) runs
+`-g quick` on every push to `master`, on pull requests and nightly. Its
+matrix is one job per kernel ref and configuration pair.
+
+- Kernel refs: `linux_ref` in the matrix. It is `nfsd-testing` now. `master`
+  and `nfsd-next` are commented out. Refs starting with `nfsd-` come from
+  the NFSD tree, other refs from the stable tree.
+- Configurations: `delegations-off`, `delegations-on`, `v4.1`, `v4.0`, `v3`,
+  `nconnect-4`, `krb5i`, `krb5p`. To add one, add a `cfg` entry with a
+  unique `name` and the fields that differ: `vers`, `opts`, `sec`,
+  `delegations`, `patches`, `check_args`.
+
+[.github/workflows/coverage.yml](.github/workflows/coverage.yml) runs the same
+configurations on `nfsd-testing` with gcov, merges the results and publishes
+the report from `master` at
 [marcin-krystianc.github.io/NFSPlayground](https://marcin-krystianc.github.io/NFSPlayground/).
 
-## 2. VAST NFS investigation
+## Patches and excluded tests
 
-What the VAST fork actually changes, which of its features can be tested
-without VAST hardware, and how it behaves under failure.
-
-- [docs/vastnfs-vs-linux.md](docs/vastnfs-vs-linux.md) — VAST NFS 4.5.8
-  compared to Linux v6.12.57, measured rather than estimated.
-- [docs/testing-vast-features-without-hardware.md](docs/testing-vast-features-without-hardware.md)
-  — which VAST-only features need a real cluster and which do not.
-- [docs/vastnfs-multipath-failover.md](docs/vastnfs-multipath-failover.md) —
-  what `remoteports=` multipath does when a node goes offline. Short version:
-  it aggregates bandwidth, it is not high availability.
-- [docs/xfstests-against-vastnfs.md](docs/xfstests-against-vastnfs.md) —
-  running xfstests against vanilla NFS servers, then against the VAST
-  modules.
+- `patches/` holds kernel patches. `xfstests-uml.yml` applies the files in
+  `KERNEL_PATCHES` to every job, and a `cfg` entry's `patches` to that job
+  only. `coverage.yml` applies `COVERAGE_PATCHES`. No workflow applies
+  `svc-send-account-reply-pages.patch`.
+- `patches/xfstests/` holds fixes to the xfstests submodule, applied on
+  every job through `XFSTESTS_PATCHES`.
+- [scripts/xfstests-exclude](scripts/xfstests-exclude) lists the excluded
+  tests, each with its reason.
 
 ## Fixes these tests found
 
@@ -85,7 +117,7 @@ branches and have not reached mainline yet.
   "SUNRPC: in svcauth_gss_wrap_integ() resync rq_next_page after the GSS
   wrap"
   ([posting](https://patch.msgid.link/20260922134858.2219136-1-aekande@redhat.com)).
-  Found independently of this workbench: that commit credits mmap and
+  Found independently of this repo: that commit credits mmap and
   fscache workloads, carries no `Reported-by`, and blames
   `d7de37d6d7cc` where the analysis here blamed `5df5dd03a8f7`. It resyncs
   in `svcauth_gss_wrap_integ()` rather than in `svc_send()`, which is where
@@ -103,26 +135,13 @@ Bugs found here that are still unfixed are tracked in [TODO.md](TODO.md).
 
 ## Also here
 
-- [TODO.md](TODO.md) — the patches waiting to be sent, the bugs found so far,
-  and the harness decisions each one leaves open.
-- [docs/xfstests-vs-pynfs.md](docs/xfstests-vs-pynfs.md) — what each suite
-  actually tests, and where they differ.
-- `patches/` — two kinds. Two backports for the `v6.12.57` KUnit job,
-  listed in TODO.md. Plus candidate fixes:
-  - `xfstests-uml.yml` applies
-    `sunrpc-decode-header-leave-call-encode-to-caller.patch` to every leg,
-    through `KERNEL_PATCHES`. Its `krb5i` leg also applies
-    `sunrpc-resend-after-rejected-reply.patch`, a client fix for
-    generic/761 under `sec=krb5i` (TODO.md item 2).
-  - No workflow applies `svc-send-account-reply-pages.patch`.
-    `nfsd-testing` and `nfsd-next` carry the upstream reply-page fix
-    above. `master` does not.
-  - `coverage.yml` applies no kernel patch.
-- `patches/xfstests/` — fixes to the xfstests submodule, applied on every
-  leg of `xfstests-uml.yml` and `coverage.yml` through `XFSTESTS_PATCHES`,
+- [TODO.md](TODO.md) lists the patches waiting to be sent and the bugs found
+  so far.
+- [docs/xfstests-vs-pynfs.md](docs/xfstests-vs-pynfs.md) describes what each
+  suite tests and where they differ.
+- `scripts/00-run-xfstests-on-vm-and-docker.sh` runs xfstests with the host
+  kernel's NFS client against NFS servers in Docker.
   except the `generic-313-unpatched` leg.
-  `0001-common-reflink-reap-_compare_range-readers.patch` fixes a race that
-  made generic/118 fail over NFS with `Directory not empty`.
   `0002-src-t_truncate_cmtime-compare-full-timestamps.patch` makes
   generic/313 compare full timestamps instead of whole seconds. The
   intermittent "ctime not updated after ftruncate" failures reproduced
@@ -131,12 +150,8 @@ Bugs found here that are still unfixed are tracked in [TODO.md](TODO.md).
   show the same message but no timestamps. The `generic-313-patched` and
   `generic-313-unpatched` legs of `xfstests-uml.yml` run generic/313 200
   times with and without the patch.
-- `scripts/` — xfstests runners (UML, a VM plus Docker servers) and
-  `fetch-sources.sh`.
 
 ## Layout
 
-`xfstests/`, `pynfs/` and `nfs-utils/` are git submodules. `linux/` and the
-extracted `vastnfs-*/` tree are gitignored and fetched on demand by
-`scripts/fetch-sources.sh`.
-
+`xfstests/`, `pynfs/` and `nfs-utils/` are git submodules. `linux/` is
+gitignored and fetched by `scripts/fetch-sources.sh`.

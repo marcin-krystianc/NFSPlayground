@@ -111,8 +111,7 @@ if [ "$COVERAGE" = 1 ]; then
     command -v lcov >/dev/null || die "COVERAGE=1 needs lcov (apt install lcov)"
     # UML's linker scripts keep only the plain .fini_array section, so gcov's
     # exit destructor, emitted into .fini_array.NNNNN, is dropped and no
-    # .gcda is ever written. Same fix as scripts/kunit/run-nfs-kunit.sh,
-    # which has the background.
+    # .gcda is ever written.
     for lds in "${LINUX_DIR}/arch/um/include/asm/common.lds.S" \
                "${LINUX_DIR}/arch/um/kernel/dyn.lds.S"; do
         grep -qF '*(.fini_array.*)' "$lds" && continue
@@ -246,9 +245,7 @@ rm -f "${RUN_DIR}/test.img" "${RUN_DIR}/scratch.img"
 if [ "$COVERAGE" = 1 ]; then
     log "collecting coverage into ${COVERAGE_DIR}"
     mkdir -p "$COVERAGE_DIR"
-    # --ignore-errors mismatch,negative,inconsistent: see the same call in
-    # run-nfs-kunit.sh. geninfo warns per source line; that goes to
-    # lcov.log, not the console.
+    # geninfo warns per source line; that goes to lcov.log, not the console.
     if ! lcov -q -t xfstests-uml -o "${COVERAGE_DIR}/coverage.info" -c -d "$BUILD_DIR" \
             --ignore-errors mismatch,negative,inconsistent 2>"${COVERAGE_DIR}/lcov.log"; then
         grep -v 'WARNING' "${COVERAGE_DIR}/lcov.log" | tail -n 20 >&2
