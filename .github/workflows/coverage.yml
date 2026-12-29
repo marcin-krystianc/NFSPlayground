@@ -1,10 +1,9 @@
 name: NFS coverage
 
-# Coverage of NFSD nfsd-testing merged from KUnit (.github/actions/kunit) and
-# UML xfstests (.github/actions/xfstests-uml, one job per entry in the
-# xfstests job's matrix). lcov merges line by line, so every job
-# builds the one commit select-sha resolves. The jobs are described in
-# docs/kunit-nfs.md, "CI".
+# Coverage of NFSD nfsd-testing from UML xfstests
+# (.github/actions/xfstests-uml), merged across the entries in the xfstests
+# job's matrix. lcov merges line by line, so every job builds the one commit
+# select-sha resolves.
 
 on:
   push:
@@ -50,22 +49,6 @@ jobs:
             { echo "no ${DEFAULT_LINUX_REF} at ${DEFAULT_LINUX_URL}" >&2; exit 1; }
           echo "linux ${DEFAULT_LINUX_REF} is $sha"
           echo "sha=$sha" >> "$GITHUB_OUTPUT"
-
-  kunit:
-    name: coverage kunit
-    needs: select-sha
-    runs-on: ubuntu-24.04
-    # A CONFIG_GCOV-instrumented build compiles slower than a plain one.
-    timeout-minutes: 45
-    steps:
-      - uses: actions/checkout@v4
-      - uses: ./.github/actions/kunit
-        with:
-          linux_ref: ${{ needs.select-sha.outputs.sha }}
-          linux_url: ${{ env.DEFAULT_LINUX_URL }}
-          patches: ${{ env.COVERAGE_PATCHES }}
-          coverage: 'true'
-          artifact: coverage-kunit
 
   # This workflow's own mount and server configurations. xfstests-uml.yml has
   # a separate matrix on purpose, so changing either does not silently change
@@ -125,7 +108,7 @@ jobs:
   # then publishes nothing: the results are incomplete.
   merge:
     name: coverage (merged)
-    needs: [select-sha, kunit, xfstests]
+    needs: [select-sha, xfstests]
     if: always() && needs.select-sha.result == 'success'
     runs-on: ubuntu-24.04
 
@@ -180,7 +163,7 @@ jobs:
           missing=0
           # One entry per xfstests variant. The test name gets '_' for '.' and
           # '-', keeping the existing xfstests_delegations_* names.
-          pairs=(kunit:coverage-kunit/coverage/coverage.info)
+          pairs=()
           # The xfstests job's matrix names. Listed again here because a
           # matrix is not readable from another job: this is what makes a leg
           # that ran but produced no tracefile an error rather than a silent
@@ -201,8 +184,6 @@ jobs:
           done
           echo "missing=${missing}" >> "$GITHUB_OUTPUT"
           [ ${#args[@]} -gt 0 ] || { echo "::error::no tracefiles at all"; exit 1; }
-          # inconsistent: lcov 2.4 raises "function is not hit but line is"
-          # on the kunit tracefile (net/sunrpc/sched.c, 2026-11-12).
           rc=(--ignore-errors mismatch,inconsistent --rc derive_function_end_line=0)
           lcov -q "${args[@]}" -o coverage/coverage.info "${rc[@]}"
           genhtml -q --show-details -o coverage/html coverage/coverage.info "${rc[@]}"
@@ -238,11 +219,10 @@ jobs:
       # Last, after the upload, so coverage-diff still gets the merge.
       - name: Fail if any suite failed or is missing
         if: >-
-          always() && (needs.kunit.result != 'success' ||
-          needs.xfstests.result != 'success' ||
+          always() && (needs.xfstests.result != 'success' ||
           steps.merge.outputs.missing != '0')
         run: |
-          echo "::error::kunit: ${{ needs.kunit.result }}, xfstests: ${{ needs.xfstests.result }}, missing tracefile: ${{ steps.merge.outputs.missing }}"
+          echo "::error::xfstests: ${{ needs.xfstests.result }}, missing tracefile: ${{ steps.merge.outputs.missing }}"
           exit 1
 
   # Push to master only: Pages serves one site, so a PR must not overwrite it.
@@ -252,10 +232,10 @@ jobs:
   # Source: GitHub Actions. Not settable from a workflow.
   publish-coverage-pages:
     name: Publish coverage to GitHub Pages
-    needs: [kunit, xfstests, merge]
+    needs: [xfstests, merge]
     if: >-
       github.event_name == 'push' && github.ref == 'refs/heads/master' &&
-      needs.kunit.result == 'success' && needs.xfstests.result == 'success' &&
+      needs.xfstests.result == 'success' &&
       needs.merge.result == 'success'
     runs-on: ubuntu-24.04
     permissions:
@@ -350,7 +330,7 @@ jobs:
       - name: Compute diff
         if: steps.base-run.outputs.run_id && hashFiles('head-coverage/coverage.info') != ''
         run: |
-          python3 scripts/kunit/coverage-diff.py \
+          python3 scripts/coverage-diff.py \
             base-coverage/coverage.info \
             head-coverage/coverage.info \
             > coverage-diff.md

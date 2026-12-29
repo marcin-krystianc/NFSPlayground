@@ -1,8 +1,8 @@
 name: Kernel tree
 description: >-
   Check out linux_ref into ./linux with scripts/fetch-sources.sh, through a
-  cache of linux/.git that every kernel fetch in CI shares. Used by the kunit
-  and xfstests-uml actions and by coverage.yml's merge job. Expects the
+  cache of linux/.git that every kernel fetch in CI shares. Used by the
+  xfstests-uml action and by coverage.yml's merge job. Expects the
   repository to be checked out.
 
 inputs:
@@ -42,7 +42,7 @@ runs:
         # leave the tree empty.
         [ ! -d linux/.git ] || git -C linux reset -q --hard
         # A linux_ref that resolved to empty would otherwise fall through to
-        # fetch-sources.sh's pinned default and silently test the wrong tree.
+        # fetch-sources.sh's default and silently test the wrong tree.
         [ -n "$LINUX_REF" ] || { echo "linux_ref is empty" >&2; exit 1; }
         [ -z "$URL" ] || export LINUX_URL="$URL"
         bash scripts/fetch-sources.sh linux
