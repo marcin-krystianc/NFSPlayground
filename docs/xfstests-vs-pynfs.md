@@ -16,12 +16,10 @@ mount/remount, version detection (`_nfs_version`), and consistency checks.
 
 Two places tests live:
 
-- `xfstests/tests/nfs/` — tests specific to NFS. Two:
+- `xfstests/tests/nfs/` — tests specific to NFS. One:
   `001`, which checks that `nfs4_getfacl` doesn't return `ERANGE` when an ACL
   buffer size lands near a page boundary (a regression test for a specific
-  fixed kernel bug, commit `ed92d8c137b7`); and `002`, added locally in this
-  repo rather than upstream, which checks that VAST's `remoteports=` actually
-  spreads RPC transports across multiple destination addresses.
+  fixed kernel bug, commit `ed92d8c137b7`).
 - `xfstests/tests/generic/` — 798 filesystem-agnostic tests, most of which
   can run against NFS via `FSTYP=nfs`. This is where the bulk of NFS coverage
   actually comes from: standard POSIX file operations, locking, xattrs,

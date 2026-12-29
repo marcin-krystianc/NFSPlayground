@@ -12,8 +12,7 @@ on:
   push:
     branches: [master]
   pull_request:
-  # Same cadence as kunit.yml. All three refs in the main matrix move, so a
-  # schedule run builds all of them; only the pinned-commit job is skipped.
+  # Every ref in the matrix moves, so a schedule run builds all of them.
   schedule:
     - cron: '0 0 * * *'
 
