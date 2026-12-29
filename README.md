@@ -119,9 +119,18 @@ Bugs found here that are still unfixed are tracked in [TODO.md](TODO.md).
     above. `master` does not.
   - `coverage.yml` applies no kernel patch.
 - `patches/xfstests/` — fixes to the xfstests submodule, applied on every
-  leg of `xfstests-uml.yml` and `coverage.yml` through `XFSTESTS_PATCHES`.
+  leg of `xfstests-uml.yml` and `coverage.yml` through `XFSTESTS_PATCHES`,
+  except the `generic-313-unpatched` leg.
   `0001-common-reflink-reap-_compare_range-readers.patch` fixes a race that
   made generic/118 fail over NFS with `Directory not empty`.
+  `0002-src-t_truncate_cmtime-compare-full-timestamps.patch` makes
+  generic/313 compare full timestamps instead of whole seconds. The
+  intermittent "ctime not updated after ftruncate" failures reproduced
+  locally (NFSv4.2, delegations on) were caused by the whole-second
+  comparison. The CI failures (krb5i, delegations-on, delegations-off)
+  show the same message but no timestamps. The `generic-313-patched` and
+  `generic-313-unpatched` legs of `xfstests-uml.yml` run generic/313 200
+  times with and without the patch.
 - `scripts/` — xfstests runners (UML, a VM plus Docker servers) and
   `fetch-sources.sh`.
 
