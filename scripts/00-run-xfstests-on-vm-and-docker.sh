@@ -212,9 +212,6 @@ export TEST_DIR=${TEST_MNT}
 export SCRATCH_DEV=$(server_ip 2):/scratch
 export SCRATCH_MNT=${SCRATCH_MNT}
 export NFS_MOUNT_OPTIONS="${NFS_MOUNT_OPTIONS:--o vers=4.2}"
-# VAST multipath range for xfstests/tests/nfs/002 -- every server, not just
-# the two named above.
-export NFS_MULTIPATH_REMOTEPORTS=$(server_ip 1)-$(server_ip "$NFS_SERVER_COUNT")
 EOF
 cat "$config"
 

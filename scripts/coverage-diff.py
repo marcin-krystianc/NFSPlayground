@@ -8,11 +8,8 @@ HTML tree, not a PR-comment-sized summary.
 
 Scoped to /fs/ (this repo's actual test target) and filtered to changes of
 at least NOISE_FLOOR_PP: most of the tracefile's coverage comes from
-UML xfstests doing real TCP/RPC I/O plus upstream
-CONFIG_KUNIT_ALL_TESTS suites outside /fs entirely, and their branch
-coverage jitters between runs with wall-clock timing and (for some
-upstream suites) randomized inputs -- none of which this repo's own tests
-can move. An unscoped, unfiltered diff is mostly that jitter.
+UML xfstests doing real TCP/RPC I/O, and it jitters between runs with
+wall-clock timing. An unscoped, unfiltered diff is mostly that jitter.
 
 Usage: coverage-diff.py <base.info> <head.info>
 """
@@ -67,7 +64,7 @@ def main():
     head_hit = sum(h for h, _ in head.values())
     head_total = sum(t for _, t in head.values())
 
-    print("### Coverage (KUnit + xfstests) vs `master` (/fs/ only)\n")
+    print("### Coverage (xfstests) vs `master` (/fs/ only)\n")
     print(
         f"Overall: {pct(base_hit, base_total):.1f}% -> "
         f"{pct(head_hit, head_total):.1f}% "
