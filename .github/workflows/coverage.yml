@@ -103,6 +103,11 @@ jobs:
           - name: krb5p
             vers: '4.2'
             sec: krb5p
+          # knfsd hands out flexfiles layouts pointing back at itself, so
+          # the client's pNFS code does the data I/O, as NFSv3.
+          - name: pnfs
+            vers: '4.2'
+            export_opts: pnfs
     steps:
       - uses: actions/checkout@v4
       - uses: ./.github/actions/xfstests-uml
@@ -112,6 +117,7 @@ jobs:
           nfs_vers: ${{ matrix.vers }}
           nfs_opts: ${{ matrix.opts }}
           nfs_sec: ${{ matrix.sec }}
+          nfs_export_opts: ${{ matrix.export_opts }}
           nfs_delegations: ${{ matrix.delegations || 'on' }}
           patches: ${{ env.COVERAGE_PATCHES }}
           xfstests_patches: ${{ env.XFSTESTS_PATCHES }}
@@ -185,7 +191,7 @@ jobs:
           # matrix is not readable from another job: this is what makes a leg
           # that ran but produced no tracefile an error rather than a silent
           # gap. Keep it in step with that matrix.
-          names=(delegations-off delegations-on v4.1 v4.0 v3 nconnect-4 krb5i krb5p)
+          names=(delegations-off delegations-on v4.1 v4.0 v3 nconnect-4 krb5i krb5p pnfs)
           for v in "${names[@]}"; do
             pairs+=("xfstests_$(tr '.-' '__' <<<"$v"):coverage-xfstests-${v}/coverage/xfstests-uml/coverage.info")
           done
