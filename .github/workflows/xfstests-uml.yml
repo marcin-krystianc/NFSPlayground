@@ -83,6 +83,11 @@ jobs:
           - name: krb5p
             vers: '4.2'
             sec: krb5p
+          # knfsd hands out flexfiles layouts pointing back at itself, so
+          # the client's pNFS code does the data I/O, as NFSv3.
+          - name: pnfs
+            vers: '4.2'
+            export_opts: pnfs
 
     steps:
       - uses: actions/checkout@v4
@@ -93,6 +98,7 @@ jobs:
           nfs_vers: ${{ matrix.cfg.vers }}
           nfs_opts: ${{ matrix.cfg.opts }}
           nfs_sec: ${{ matrix.cfg.sec }}
+          nfs_export_opts: ${{ matrix.cfg.export_opts }}
           nfs_delegations: ${{ matrix.cfg.delegations || 'on' }}
           patches: ${{ env.KERNEL_PATCHES }} ${{ matrix.cfg.patches }}
           xfstests_patches: ${{ env.XFSTESTS_PATCHES }}
