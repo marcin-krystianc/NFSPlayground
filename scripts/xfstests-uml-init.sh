@@ -4,7 +4,8 @@
 #
 # The root filesystem is the host's, over hostfs. Every directory written
 # below gets a tmpfs first, so the host's files are only ever read. The
-# exception is RUN_DIR and xfstests' results/, which are the way out.
+# exceptions are RUN_DIR and xfstests' results/, which are the way out, and
+# the .gcda files a coverage build of nfs-utils writes into its own tree.
 #
 # PID 1 must never exit, or the kernel panics: the EXIT trap records the
 # status and powers off instead.
@@ -20,6 +21,10 @@ finish() {
     [ -z "${TRACE_EVENTS:-}" ] ||
         cat /sys/kernel/tracing/trace > "${RUN_DIR}/trace.txt" 2>/dev/null
     dmesg > "${RUN_DIR}/dmesg.txt" 2>/dev/null
+    # gcov writes a process's counters when it exits, and the power-off
+    # below is not an exit. Each of these exits on SIGTERM.
+    pkill -TERM -x 'rpc\.(mountd|statd|idmapd|gssd|svcgssd)' 2>/dev/null &&
+        sleep 1
     echo "$status" > "${RUN_DIR}/status"
     sync
     echo o > /proc/sysrq-trigger
@@ -43,8 +48,30 @@ ln -sf /proc/self/fd/2 /dev/stderr
 mkdir -p /dev/pts /dev/shm
 mount -t devpts devpts /dev/pts
 mount -t tmpfs tmpfs /dev/shm
-for d in /tmp /run /var/tmp /var/lib/nfs /mnt; do
+for d in /tmp /run /var/tmp /mnt; do
     mount -t tmpfs tmpfs "$d"
+done
+
+# nfs-utils is the build in NFS_UTILS_PREFIX, not a host package. PATH is
+# not enough to select it: mount(8) runs /sbin/mount.nfs, rpc.statd runs
+# /usr/sbin/sm-notify, and both paths are fixed. So each sbin directory
+# becomes a tmpfs of symlinks: to the host's files, kept reachable under
+# /run/host, and then to the build's, which replace any of the same name.
+# The host's symlinks are copied as they are, so relative ones still resolve.
+for d in /usr/sbin /sbin; do
+    [ -L "$d" ] && continue
+    mkdir -p "/run/host${d}"
+    mount --bind "$d" "/run/host${d}"
+    mount -t tmpfs tmpfs "$d"
+    find "/run/host${d}" -mindepth 1 -maxdepth 1 -type l -exec cp -a -t "$d" {} +
+    find "/run/host${d}" -mindepth 1 -maxdepth 1 ! -type l -exec ln -s -t "$d" {} +
+    ln -sf "${NFS_UTILS_PREFIX}"/sbin/* "$d"/
+done
+# Fails the run if a host nfs-utils binary would be used after all.
+for c in exportfs mount.nfs umount.nfs nfsidmap sm-notify rpc.nfsd rpc.mountd \
+         rpc.statd rpc.idmapd rpc.gssd rpc.svcgssd; do
+    [ "$(readlink -f "$(command -v "$c")")" = "${NFS_UTILS_PREFIX}/sbin/${c}" ] ||
+        { echo "error: ${c} is not the one in ${NFS_UTILS_PREFIX}"; exit 1; }
 done
 ip link set lo up
 hostname uml-xfstests
@@ -90,17 +117,28 @@ chmod 777 "${base}/test" "${base}/scratch"
 # The knfsd start sequence nfs-server.service would run. exportfs -i
 # ignores /etc/exports, so the host's is neither read nor written.
 #
-# nfs-utils' built-in defaults, not the host's nfs.conf: Ubuntu's sets
+# nfs-utils is configured to keep its state in /run/nfs and to read
+# /run/nfs.conf, /run/nfsmount.conf and /run/idmapd.conf
+# (00-run-xfstests-in-uml.sh), so the host's files are not read. nfs.conf
+# is left absent, which gives the built-in defaults. Ubuntu's sets
 # manage-gids=y for mountd, which makes the server replace the client's
 # supplementary groups with its own /etc/group lookup, and xfstests' ACL
 # tests (generic/099) run as ids that have no entry there.
-: > /run/nfs.conf
-mount --bind /run/nfs.conf /etc/nfs.conf
-[ -d /etc/nfs.conf.d ] && mount -t tmpfs tmpfs /etc/nfs.conf.d
-mkdir -p /var/lib/nfs/rpc_pipefs /var/lib/nfs/v4recovery
-touch /var/lib/nfs/etab /var/lib/nfs/rmtab
-mount -t rpc_pipefs sunrpc /var/lib/nfs/rpc_pipefs
+state=/run/nfs
+mkdir -p "${state}/rpc_pipefs" "${state}/v4recovery"
+touch "${state}/etab" "${state}/rmtab"
+mount -t rpc_pipefs sunrpc "${state}/rpc_pipefs"
 mount -t nfsd nfsd /proc/fs/nfsd
+# The kernel's own default is /var/lib/nfs/v4recovery, which only exists on
+# a host with an nfs-utils package. The file is absent without
+# CONFIG_NFSD_LEGACY_CLIENT_TRACKING.
+[ ! -w /proc/fs/nfsd/nfsv4recoverydir ] ||
+    echo "${state}/v4recovery" > /proc/fs/nfsd/nfsv4recoverydir
+# The NFSv4 client maps names to ids through request-key, whose rule for
+# that is a file of the nfs-utils package.
+mount -t tmpfs tmpfs /etc/request-key.d
+echo "create id_resolver * * ${NFS_UTILS_PREFIX}/sbin/nfsidmap -t 600 %k %d" \
+    > /etc/request-key.d/id_resolver.conf
 rpcbind -w
 
 # Kerberos, for NFS_SEC=krb5/krb5i/krb5p: a KDC for realm UML.TEST, one
@@ -156,22 +194,21 @@ if [ -n "$NFS_SEC" ]; then
         'GSS-Methods = static,nsswitch' \
         '[Static]' \
         'nfs/uml.test@UML.TEST = root' > /run/idmapd.conf
-    mount --bind /run/idmapd.conf /etc/idmapd.conf
     for u in "${qa_users[@]}"; do
         kadmin.local -q "ktadd -k ${k}/${u}.keytab ${u}" >/dev/null
         cc="/tmp/krb5cc_$(id -u "$u")"
         KRB5CCNAME="FILE:${cc}" kinit -k -t "${k}/${u}.keytab" "$u"
         chown "$u" "$cc"
     done
-    rpc.idmapd -p /var/lib/nfs/rpc_pipefs
+    rpc.idmapd -p "${state}/rpc_pipefs"
     rpc.svcgssd
     # rpc.gssd reads /etc/krb5.keytab unless told otherwise.
-    rpc.gssd -p /var/lib/nfs/rpc_pipefs -k "${k}/krb5.keytab"
+    rpc.gssd -p "${state}/rpc_pipefs" -k "${k}/krb5.keytab"
 fi
 # NFSv3 locking needs statd on both ends of lockd; mount.nfs would try to
 # start it through systemd, which the guest does not run.
 case "$NFS_VERS" in
-    3*) mkdir -p /var/lib/nfs/sm /var/lib/nfs/sm.bak && rpc.statd ;;
+    3*) mkdir -p "${state}/sm" "${state}/sm.bak" && rpc.statd ;;
 esac
 # No client has state to reclaim in a fresh guest. 10 s is the shortest
 # grace period nfsd accepts, and it can only be set before nfsd starts;

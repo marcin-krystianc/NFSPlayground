@@ -3,11 +3,13 @@
 # ./linux. The NFS client and knfsd under test are that tree's, so any kernel
 # ref fetch-sources.sh can check out is testable.
 #
-# The guest's root filesystem is the host's own, over hostfs, so xfstests,
-# xfsprogs and nfs-utils are whatever the host has installed and nothing is
-# copied into an image. scripts/xfstests-uml-init.sh is the guest's PID 1: it
-# mounts tmpfs over every directory it writes, so the host's /etc, /run and
-# /var/lib/nfs are never changed. The two NFS exports are xfs on UML block
+# The guest's root filesystem is the host's own, over hostfs, so xfstests and
+# xfsprogs are whatever the host has installed and nothing is copied into an
+# image. nfs-utils is the exception: it is built from the ./nfs-utils
+# submodule, and the guest runs that build, not a host package.
+# scripts/xfstests-uml-init.sh is the guest's PID 1: it mounts tmpfs over
+# every directory it writes, so the host's /etc and /run are never changed.
+# The two NFS exports are xfs on UML block
 # devices backed by sparse files in RUN_DIR.
 #
 # xfstests runs as a child of the guest's init, in the initial pid namespace,
@@ -28,6 +30,9 @@ REPO_ROOT="${REPO_ROOT:-$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)}"
 LINUX_DIR="${LINUX_DIR:-${REPO_ROOT}/linux}"
 XFSTESTS_DIR="${XFSTESTS_DIR:-${REPO_ROOT}/xfstests}"
 BUILD_DIR="${BUILD_DIR:-${LINUX_DIR}/.xfstests-uml}"
+NFS_UTILS_DIR="${NFS_UTILS_DIR:-${REPO_ROOT}/nfs-utils}"
+# Where the nfs-utils build is installed. The guest reads it at this path.
+NFS_UTILS_PREFIX="${NFS_UTILS_PREFIX:-${REPO_ROOT}/nfs-utils-install}"
 RUN_DIR="${RUN_DIR:-${REPO_ROOT}/uml-run}"
 
 UML_MEM="${UML_MEM:-2G}"
@@ -52,7 +57,8 @@ TRACE_BUFFER_KB="${TRACE_BUFFER_KB:-65536}"
 # 1 builds the kernel with UML's gcov support and, after the run, writes
 # COVERAGE_DIR/coverage.info. UML is an ordinary host process, so the .gcda
 # files land in BUILD_DIR when it exits. No HTML: it is ~250 MB, and
-# genhtml -o html coverage.info makes it when wanted.
+# genhtml -o html coverage.info makes it when wanted. nfs-utils is built
+# with --coverage too, and its tracefile is COVERAGE_DIR/nfs-utils.info.
 COVERAGE="${COVERAGE:-0}"
 COVERAGE_DIR="${COVERAGE_DIR:-${REPO_ROOT}/coverage/xfstests-uml}"
 
@@ -103,7 +109,9 @@ done
     die "${LINUX_DIR} is not a kernel tree -- run: scripts/fetch-sources.sh linux"
 [ -f "${XFSTESTS_DIR}/check" ] ||
     die "no xfstests at ${XFSTESTS_DIR} -- git submodule update --init xfstests"
-for cmd in mkfs.xfs rpc.nfsd rpc.mountd exportfs rpcbind ip; do
+[ -f "${NFS_UTILS_DIR}/configure.ac" ] ||
+    die "no nfs-utils at ${NFS_UTILS_DIR} -- git submodule update --init nfs-utils"
+for cmd in mkfs.xfs rpcbind request-key ip; do
     command -v "$cmd" >/dev/null ||
         die "$cmd not found -- the guest runs the host's userspace, so install it here"
 done
@@ -166,6 +174,56 @@ else
 fi
 
 # ---------------------------------------------------------------------------
+# nfs-utils, built from the submodule and installed into NFS_UTILS_PREFIX.
+# scripts/xfstests-uml-init.sh puts these binaries in the guest's /usr/sbin.
+# ---------------------------------------------------------------------------
+# The files nfs-utils reads and writes at run time are compiled in. All of
+# them are under /run here, which is tmpfs in the guest, so nothing of a
+# host nfs-utils package is needed or read. The -D paths have no configure
+# option; the sources define each under #ifndef.
+nfs_utils_configure=(
+    --prefix="$NFS_UTILS_PREFIX"
+    # libnfsidmap loads its plugins from /usr/lib/libnfsidmap otherwise.
+    --with-pluginpath="${NFS_UTILS_PREFIX}/lib/libnfsidmap"
+    --with-statedir=/run/nfs
+    --with-nfsconfig=/run/nfs.conf
+    --with-mountfile=/run/nfsmount.conf
+    # mount.nfs goes to /sbin otherwise, whatever the prefix.
+    --disable-sbin-override
+    # Building nfsrahead rewrites tools/nfsrahead/99-nfs.rules, which is
+    # tracked, and installs it under /usr/lib/udev.
+    --disable-nfsrahead
+    # rpc.svcgssd, for the krb5 variants. Off by default.
+    --enable-svcgss
+    'CPPFLAGS=-DPATH_IDMAPDCONF=\"/run/idmapd.conf\" -D_PATH_IDMAPDCONF=\"/run/idmapd.conf\" -DEXP_LOCKFILE=\"/run/nfs/export-lock\"'
+)
+[ "$COVERAGE" != 1 ] || nfs_utils_configure+=('CFLAGS=-g -O0 --coverage')
+nfs_utils_log="${NFS_UTILS_PREFIX}/build.log"
+nfs_utils_stamp="${NFS_UTILS_PREFIX}/.configure-args"
+mkdir -p "$NFS_UTILS_PREFIX"
+# In-tree: nfs-utils does not build out of tree. Reconfigured only when the
+# arguments change; make picks up source changes by itself.
+if [ ! -f "${NFS_UTILS_DIR}/Makefile" ] ||
+   [ "$(cat "$nfs_utils_stamp" 2>/dev/null)" != "${nfs_utils_configure[*]}" ]; then
+    log "configuring nfs-utils"
+    (
+        cd "$NFS_UTILS_DIR"
+        [ ! -f Makefile ] || make distclean
+        [ -x configure ] || ./autogen.sh
+        ./configure "${nfs_utils_configure[@]}"
+    ) >"$nfs_utils_log" 2>&1 || die "nfs-utils configure failed -- see ${nfs_utils_log}"
+    echo "${nfs_utils_configure[*]}" > "$nfs_utils_stamp"
+fi
+log "building nfs-utils"
+# statedir and statdpath are overridden for the install only: its hook
+# creates the state files, which belong in the guest's tmpfs, not on the host.
+{
+    make -C "$NFS_UTILS_DIR" -j"$(nproc)" &&
+    make -C "$NFS_UTILS_DIR" install \
+        statedir="${NFS_UTILS_PREFIX}/var/lib/nfs" statdpath="${NFS_UTILS_PREFIX}/var/lib/nfs"
+} >>"$nfs_utils_log" 2>&1 || die "nfs-utils build failed -- see ${nfs_utils_log}"
+
+# ---------------------------------------------------------------------------
 # Run directory: everything the guest reads, and where it reports back
 # ---------------------------------------------------------------------------
 log "preparing ${RUN_DIR}"
@@ -200,6 +258,7 @@ EOF
 
 cat > "${RUN_DIR}/env" <<EOF
 XFSTESTS_DIR='${XFSTESTS_DIR}'
+NFS_UTILS_PREFIX='${NFS_UTILS_PREFIX}'
 NFS_VERS='${NFS_VERS}'
 NFS_OPTS='${nfs_opts}'
 NFS_ROOT='${nfs_root}'
@@ -214,7 +273,7 @@ printf '%s\n' "${check_args[@]}" > "${RUN_DIR}/check-args"
 log "under test"
 echo "  kernel:       $(make -s -C "$LINUX_DIR" O="$BUILD_DIR" ARCH=um kernelrelease)"
 echo "  source:       $(git -C "$LINUX_DIR" describe --always --dirty 2>/dev/null || echo unknown)"
-echo "  nfs-utils:    $(dpkg-query -W -f='${Version}' nfs-common 2>/dev/null || echo unknown)"
+echo "  nfs-utils:    $(git -C "$NFS_UTILS_DIR" describe --always --dirty 2>/dev/null || echo unknown)"
 echo "  mount opts:   ${nfs_opts}"
 echo "  delegations:  $([ "$NFS_DELEGATIONS" = 1 ] && echo on || echo off)"
 echo "  trace events: ${TRACE_EVENTS:-(none)}"
@@ -227,7 +286,7 @@ echo "  check args:   ${check_args[*]}"
 # when check finishes; the status file is how its result gets out.
 # ---------------------------------------------------------------------------
 # Counters from an earlier run would otherwise be added to this one's.
-[ "$COVERAGE" != 1 ] || find "$BUILD_DIR" -name '*.gcda' -delete
+[ "$COVERAGE" != 1 ] || find "$BUILD_DIR" "$NFS_UTILS_DIR" -name '*.gcda' -delete
 
 log "booting the guest"
 # UML_WRAPPER is a command prefix, for example "gdbserver :2345".
@@ -252,6 +311,11 @@ if [ "$COVERAGE" = 1 ]; then
         die "lcov failed -- the errors above are from ${COVERAGE_DIR}/lcov.log"
     fi
     lcov --summary "${COVERAGE_DIR}/coverage.info" 2>&1 | sed 's/^/  /'
+    # The guest's nfs-utils processes wrote these .gcda files through hostfs.
+    lcov -q -t xfstests-uml -o "${COVERAGE_DIR}/nfs-utils.info" -c -d "$NFS_UTILS_DIR" \
+            2>"${COVERAGE_DIR}/nfs-utils-lcov.log" ||
+        die "lcov failed for nfs-utils -- see ${COVERAGE_DIR}/nfs-utils-lcov.log"
+    lcov --summary "${COVERAGE_DIR}/nfs-utils.info" 2>&1 | sed 's/^/  /'
 fi
 
 [ -f "${RUN_DIR}/status" ] ||

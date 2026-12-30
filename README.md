@@ -11,7 +11,7 @@ No VM and no separate server machine are needed.
 ## Running locally
 
 ```sh
-git submodule update --init xfstests
+git submodule update --init xfstests nfs-utils
 scripts/fetch-sources.sh                     # ./linux, default nfsd-testing
 bash scripts/00-run-xfstests-in-uml.sh -g quick
 ```
@@ -20,8 +20,11 @@ Arguments are passed to xfstests' `check`. With none, the runner uses
 `-g attr -g acl -g dir`. It exits with xfstests' own status.
 
 The guest runs the host's userspace over hostfs, so xfstests' build
-dependencies, `nfs-kernel-server`, `nfs-common` and, for the krb5
-configurations, the KDC packages must be installed on the host. The
+dependencies, `rpcbind`, `keyutils` and, for the krb5 configurations, the
+KDC packages must be installed on the host. nfs-utils is the exception:
+the runner builds the `nfs-utils/` submodule into `nfs-utils-install/`,
+and the guest runs that build in place of any host package. Its build
+dependencies must be installed too. The
 "Install dependencies" step of
 [.github/actions/xfstests-uml/action.yml](.github/actions/xfstests-uml/action.yml)
 has the Ubuntu 24.04 package list.
@@ -51,7 +54,7 @@ Environment variables of `scripts/00-run-xfstests-in-uml.sh`:
 | `TRACE_EVENTS` | empty | tracefs events to record in the guest, written to `uml-run/trace.txt`. |
 | `EXCLUDE_FILE` | `scripts/xfstests-exclude` | Tests to skip, in `check -E` format. |
 | `EXCLUDE_FILE_EXTRA` | empty | A second exclude file for one configuration. |
-| `COVERAGE` | `0` | `1` builds with gcov and writes `coverage/xfstests-uml/coverage.info`. |
+| `COVERAGE` | `0` | `1` builds with gcov and writes `coverage/xfstests-uml/coverage.info` for the kernel and `nfs-utils.info` for nfs-utils. |
 
 The header of the script documents the rest.
 
@@ -145,4 +148,5 @@ Bugs found here that are still unfixed are tracked in [TODO.md](TODO.md).
 ## Layout
 
 `xfstests/`, `pynfs/` and `nfs-utils/` are git submodules. `linux/` is
-gitignored and fetched by `scripts/fetch-sources.sh`.
+gitignored and fetched by `scripts/fetch-sources.sh`. `nfs-utils-install/`
+is gitignored and holds the nfs-utils build the guest runs.
