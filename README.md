@@ -141,6 +141,15 @@ Bugs found here that are still unfixed are tracked in [TODO.md](TODO.md).
   suite tests and where they differ.
 - `scripts/00-run-xfstests-on-vm-and-docker.sh` runs xfstests with the host
   kernel's NFS client against NFS servers in Docker.
+  except the `generic-313-unpatched` leg.
+  `0002-src-t_truncate_cmtime-compare-full-timestamps.patch` makes
+  generic/313 compare full timestamps instead of whole seconds. The
+  intermittent "ctime not updated after ftruncate" failures reproduced
+  locally (NFSv4.2, delegations on) were caused by the whole-second
+  comparison. The CI failures (krb5i, delegations-on, delegations-off)
+  show the same message but no timestamps. The `generic-313-patched` and
+  `generic-313-unpatched` legs of `xfstests-uml.yml` run generic/313 200
+  times with and without the patch.
 
 ## Layout
 

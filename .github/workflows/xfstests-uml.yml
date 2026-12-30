@@ -26,10 +26,11 @@ permissions:
 env:
   STABLE_URL: https://github.com/gregkh/linux.git # https://git.kernel.org/pub/scm/linux/kernel/git/stable/linux.git
   NFSD_URL: https://github.com/chucklever/linux.git
-  # Applied to the xfstests submodule on every entry. Each fixes the tests,
-  # not the kernel, so no configuration should run without it.
+  # Applied to the xfstests submodule on every entry that does not set its
+  # own xfstests_patches. Each fixes the tests, not the kernel.
   XFSTESTS_PATCHES: >-
     0001-common-reflink-reap-_compare_range-readers.patch
+    0002-src-t_truncate_cmtime-compare-full-timestamps.patch
   # Applied to the kernel on every entry, before the entry's own patches.
   # A cleanup with no functional change, carried so every configuration
   # exercises it.
@@ -82,6 +83,17 @@ jobs:
           - name: krb5p
             vers: '4.2'
             sec: krb5p
+          # generic/313 alone, 200 times, with and without the 0002
+          # xfstests patch. It failed 1 in 100 and 1 in 300 iterations
+          # without it, so the unpatched leg is expected to fail
+          # sometimes. xfstests_patches replaces XFSTESTS_PATCHES.
+          - name: generic-313-patched
+            vers: '4.2'
+            check_args: '-i 500 generic/313'
+          - name: generic-313-unpatched
+            vers: '4.2'
+            check_args: '-i 500 generic/313'
+            xfstests_patches: 0001-common-reflink-reap-_compare_range-readers.patch
 
     steps:
       - uses: actions/checkout@v4
@@ -94,7 +106,7 @@ jobs:
           nfs_sec: ${{ matrix.cfg.sec }}
           nfs_delegations: ${{ matrix.cfg.delegations || 'on' }}
           patches: ${{ env.KERNEL_PATCHES }} ${{ matrix.cfg.patches }}
-          xfstests_patches: ${{ env.XFSTESTS_PATCHES }}
+          xfstests_patches: ${{ matrix.cfg.xfstests_patches || env.XFSTESTS_PATCHES }}
           check_args: ${{ matrix.cfg.check_args || '-g quick' }}
           trace_events: ${{ env.TRACE_EVENTS }}
           artifact: xfstests-uml-results-${{ matrix.linux_ref }}-${{ matrix.cfg.name }}
