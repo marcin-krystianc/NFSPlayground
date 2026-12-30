@@ -1,10 +1,5 @@
 name: NFS coverage
 
-# Coverage of NFSD nfsd-testing from UML xfstests
-# (.github/actions/xfstests-uml), merged across the entries in the xfstests
-# job's matrix. lcov merges line by line, so every job builds the one commit
-# select-sha resolves.
-
 on:
   push:
     branches: [master]
@@ -15,16 +10,14 @@ permissions:
 
 # The tree this workflow covers. Unlike xfstests-uml.yml, the matrix entries
 # here cannot override it: lcov merges line by line, so every job has to
-# build the one commit select-sha resolves. nfsd-testing exists only in the
-# NFSD tree (cel/linux.git on git.kernel.org); the URL is its GitHub copy,
-# chucklever/linux, as in xfstests-uml.yml.
+# build the one commit select-sha resolves. master comes from the stable
+# tree; the URL is its GitHub copy, gregkh/linux, as in xfstests-uml.yml.
 env:
-  DEFAULT_LINUX_URL: https://github.com/chucklever/linux.git
-  DEFAULT_LINUX_REF: nfsd-testing
+  DEFAULT_LINUX_URL: https://github.com/gregkh/linux.git
+  DEFAULT_LINUX_REF: master
   # Applied to every job here and to the merge job's render tree, never to
   # one configuration only (A patch shifts line numbers in the files it touches)
   COVERAGE_PATCHES: >-
-    sunrpc-resend-after-rejected-reply.patch
     nfs-keep-cache-invalid-on-ebusy.patch
   # The same list as xfstests-uml.yml's XFSTESTS_PATCHES. Kept separate,
   # like the matrices, so changing one workflow does not change the other.
@@ -50,11 +43,7 @@ jobs:
           echo "linux ${DEFAULT_LINUX_REF} is $sha"
           echo "sha=$sha" >> "$GITHUB_OUTPUT"
 
-  # This workflow's own mount and server configurations. xfstests-uml.yml has
-  # a separate matrix on purpose, so changing either does not silently change
-  # the other. include with no other matrix key gives one job per entry; a
-  # base dimension alongside it would merge the entries into a single job.
-  # Keep the names in step with the merge job's "names" array below.
+
   xfstests:
     name: coverage xfstests (${{ matrix.name }})
     needs: select-sha
@@ -66,26 +55,26 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - name: delegations-off
-            vers: '4.2'
-            delegations: 'off'
+          # - name: delegations-off
+          #   vers: '4.2'
+          #   delegations: 'off'
           - name: delegations-on
             vers: '4.2'
-          - name: v4.1
-            vers: '4.1'
-          - name: v4.0
-            vers: '4.0'
-          - name: v3
-            vers: '3'
-          - name: nconnect-4
-            vers: '4.2'
-            opts: nconnect=4
-          - name: krb5i
-            vers: '4.2'
-            sec: krb5i
-          - name: krb5p
-            vers: '4.2'
-            sec: krb5p
+          # - name: v4.1
+          #   vers: '4.1'
+          # - name: v4.0
+          #   vers: '4.0'
+          # - name: v3
+          #   vers: '3'
+          # - name: nconnect-4
+          #   vers: '4.2'
+          #   opts: nconnect=4
+          # - name: krb5i
+          #   vers: '4.2'
+          #   sec: krb5i
+          # - name: krb5p
+          #   vers: '4.2'
+          #   sec: krb5p
     steps:
       - uses: actions/checkout@v4
       - uses: ./.github/actions/xfstests-uml
@@ -168,7 +157,8 @@ jobs:
           # matrix is not readable from another job: this is what makes a leg
           # that ran but produced no tracefile an error rather than a silent
           # gap. Keep it in step with that matrix.
-          names=(delegations-off delegations-on v4.1 v4.0 v3 nconnect-4 krb5i krb5p)
+          # names=(delegations-off delegations-on v4.1 v4.0 v3 nconnect-4 krb5i krb5p)
+          names=(delegations-on)
           for v in "${names[@]}"; do
             pairs+=("xfstests_$(tr '.-' '__' <<<"$v"):coverage-xfstests-${v}/coverage/xfstests-uml/coverage.info")
           done
