@@ -179,8 +179,15 @@ fi
 # ---------------------------------------------------------------------------
 # The files nfs-utils reads and writes at run time are compiled in. All of
 # them are under /run here, which is tmpfs in the guest, so nothing of a
-# host nfs-utils package is needed or read. The -D paths have no configure
-# option; the sources define each under #ifndef.
+# host nfs-utils package is needed or read. Three of the paths have no
+# configure option; the sources define each under #ifndef, so a header
+# included ahead of every source file sets them.
+mkdir -p "$NFS_UTILS_PREFIX"
+cat > "${NFS_UTILS_PREFIX}/uml-paths.h" <<'EOF'
+#define PATH_IDMAPDCONF "/run/idmapd.conf"
+#define _PATH_IDMAPDCONF "/run/idmapd.conf"
+#define EXP_LOCKFILE "/run/nfs/export-lock"
+EOF
 nfs_utils_configure=(
     --prefix="$NFS_UTILS_PREFIX"
     # libnfsidmap loads its plugins from /usr/lib/libnfsidmap otherwise.
@@ -193,14 +200,16 @@ nfs_utils_configure=(
     # Building nfsrahead rewrites tools/nfsrahead/99-nfs.rules, which is
     # tracked, and installs it under /usr/lib/udev.
     --disable-nfsrahead
+    # configure.ac's first PKG_CHECK_MODULES is inside the nfsrahead branch,
+    # so with that disabled configure never looks for pkg-config itself.
+    PKG_CONFIG=pkg-config
     # rpc.svcgssd, for the krb5 variants. Off by default.
     --enable-svcgss
-    'CPPFLAGS=-DPATH_IDMAPDCONF=\"/run/idmapd.conf\" -D_PATH_IDMAPDCONF=\"/run/idmapd.conf\" -DEXP_LOCKFILE=\"/run/nfs/export-lock\"'
+    "CPPFLAGS=-include ${NFS_UTILS_PREFIX}/uml-paths.h"
 )
 [ "$COVERAGE" != 1 ] || nfs_utils_configure+=('CFLAGS=-g -O0 --coverage')
 nfs_utils_log="${NFS_UTILS_PREFIX}/build.log"
 nfs_utils_stamp="${NFS_UTILS_PREFIX}/.configure-args"
-mkdir -p "$NFS_UTILS_PREFIX"
 # In-tree: nfs-utils does not build out of tree. Reconfigured only when the
 # arguments change; make picks up source changes by itself.
 if [ ! -f "${NFS_UTILS_DIR}/Makefile" ] ||
@@ -208,7 +217,8 @@ if [ ! -f "${NFS_UTILS_DIR}/Makefile" ] ||
     log "configuring nfs-utils"
     (
         cd "$NFS_UTILS_DIR"
-        [ ! -f Makefile ] || make distclean
+        # Not distclean: it deletes files the submodule tracks.
+        [ ! -f Makefile ] || make clean
         [ -x configure ] || ./autogen.sh
         ./configure "${nfs_utils_configure[@]}"
     ) >"$nfs_utils_log" 2>&1 || die "nfs-utils configure failed -- see ${nfs_utils_log}"
@@ -222,6 +232,9 @@ log "building nfs-utils"
     make -C "$NFS_UTILS_DIR" install \
         statedir="${NFS_UTILS_PREFIX}/var/lib/nfs" statdpath="${NFS_UTILS_PREFIX}/var/lib/nfs"
 } >>"$nfs_utils_log" 2>&1 || die "nfs-utils build failed -- see ${nfs_utils_log}"
+# Installed setuid, but owned by the invoking user: guest root running it
+# would become that user and could not mount.
+chmod 755 "${NFS_UTILS_PREFIX}/sbin/mount.nfs"
 
 # ---------------------------------------------------------------------------
 # Run directory: everything the guest reads, and where it reports back
@@ -313,7 +326,7 @@ if [ "$COVERAGE" = 1 ]; then
     lcov --summary "${COVERAGE_DIR}/coverage.info" 2>&1 | sed 's/^/  /'
     # The guest's nfs-utils processes wrote these .gcda files through hostfs.
     lcov -q -t xfstests-uml -o "${COVERAGE_DIR}/nfs-utils.info" -c -d "$NFS_UTILS_DIR" \
-            2>"${COVERAGE_DIR}/nfs-utils-lcov.log" ||
+            --ignore-errors mismatch,negative,inconsistent 2>"${COVERAGE_DIR}/nfs-utils-lcov.log" ||
         die "lcov failed for nfs-utils -- see ${COVERAGE_DIR}/nfs-utils-lcov.log"
     lcov --summary "${COVERAGE_DIR}/nfs-utils.info" 2>&1 | sed 's/^/  /'
 fi

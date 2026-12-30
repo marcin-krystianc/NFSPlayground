@@ -70,7 +70,7 @@ done
 # Fails the run if a host nfs-utils binary would be used after all.
 for c in exportfs mount.nfs umount.nfs nfsidmap sm-notify rpc.nfsd rpc.mountd \
          rpc.statd rpc.idmapd rpc.gssd rpc.svcgssd; do
-    [ "$(readlink -f "$(command -v "$c")")" = "${NFS_UTILS_PREFIX}/sbin/${c}" ] ||
+    [ "$(readlink -f "$(command -v "$c")")" = "$(readlink -f "${NFS_UTILS_PREFIX}/sbin/${c}")" ] ||
         { echo "error: ${c} is not the one in ${NFS_UTILS_PREFIX}"; exit 1; }
 done
 ip link set lo up
