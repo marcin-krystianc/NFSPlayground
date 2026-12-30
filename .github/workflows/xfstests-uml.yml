@@ -89,10 +89,10 @@ jobs:
           # sometimes. xfstests_patches replaces XFSTESTS_PATCHES.
           - name: generic-313-patched
             vers: '4.2'
-            check_args: '-i 200 generic/313'
+            check_args: '-i 500 generic/313'
           - name: generic-313-unpatched
             vers: '4.2'
-            check_args: '-i 200 generic/313'
+            check_args: '-i 500 generic/313'
             xfstests_patches: 0001-common-reflink-reap-_compare_range-readers.patch
 
     steps:
