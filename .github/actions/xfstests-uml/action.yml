@@ -70,16 +70,38 @@ runs:
       shell: bash
       run: git submodule update --init xfstests
 
-    # The kernel build, xfstests' own build and runtime, the NFS server
-    # userspace the guest runs from the host, the KDC for the krb5 variants,
-    # and lcov for coverage.
+    # nfs-utils is built by the run script on every job; only its git
+    # directory is cached.
+    - name: Find the nfs-utils submodule commit
+      id: nfs-utils-sha
+      shell: bash
+      run: echo "sha=$(git rev-parse HEAD:nfs-utils)" >> "$GITHUB_OUTPUT"
+
+    - name: Cache the nfs-utils submodule
+      uses: actions/cache@v4
+      with:
+        path: .git/modules/nfs-utils
+        key: nfs-utils-git-${{ steps.nfs-utils-sha.outputs.sha }}
+
+    - name: Fetch the nfs-utils submodule
+      shell: bash
+      run: git submodule update --init nfs-utils
+
+    # The kernel build, xfstests' own build and runtime, the nfs-utils build
+    # (the third and fourth lines), the KDC for the krb5 variants, and lcov
+    # for coverage. No nfs-utils package: the guest runs the submodule's
+    # build. rpcbind and keyutils (request-key) are separate projects that
+    # those packages used to pull in.
     - name: Install dependencies
       shell: bash
       run: |
         sudo apt-get update
         sudo DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends \
           build-essential bc bison flex libelf-dev libssl-dev \
-          nfs-kernel-server nfs-common \
+          rpcbind keyutils \
+          libtirpc-dev libevent-dev libsqlite3-dev libkeyutils-dev libkrb5-dev \
+          libdevmapper-dev libnl-3-dev libnl-genl-3-dev libreadline-dev \
+          libmount-dev libblkid-dev libxml2-dev \
           autoconf automake libtool-bin pkg-config gettext \
           uuid-dev libattr1-dev libacl1-dev libaio-dev libgdbm-dev \
           xfslibs-dev xfsprogs e2fsprogs attr acl quota \
@@ -106,7 +128,7 @@ runs:
         for t in bash sh su sudo chown chmod chgrp ln ls cp mv rm touch stat \
                  id mkdir dd sed awk grep find xargs sort diff cmp tar \
                  xfs_io mkfs.xfs mkfs.ext4 getfacl setfacl getfattr setfattr \
-                 fio mount.nfs \
+                 fio rpcbind request-key \
                  gcc make bison flex git lcov gcov python3 perl; do
           p=$(command -v "$t") || { echo "--- $t: not found"; continue; }
           echo "--- $t: $p -> $(readlink -f "$p")"
@@ -120,7 +142,7 @@ runs:
         end
         sec "key package versions"
         dpkg-query -W -f='${Package} ${Version}\n' coreutils xfsprogs e2fsprogs \
-          acl attr nfs-kernel-server nfs-common util-linux login passwd \
+          acl attr rpcbind keyutils libtirpc3t64 util-linux login passwd \
           libc6 gcc make lcov krb5-kdc fio 2>&1 || true
         end
         sec "all installed packages"; dpkg-query -W -f='${Package} ${Version}\n'; end
@@ -214,5 +236,8 @@ runs:
           uml-run/trace.txt
           coverage/xfstests-uml/coverage.info
           coverage/xfstests-uml/lcov.log
+          coverage/xfstests-uml/nfs-utils.info
+          coverage/xfstests-uml/nfs-utils-lcov.log
+          nfs-utils-install/build.log
           linux/.xfstests-uml/build.log
         if-no-files-found: warn
